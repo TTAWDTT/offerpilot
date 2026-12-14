@@ -1,0 +1,38 @@
+# Build outputs and compiled binaries
+target/
+build/
+out/
+dist/
+*.class
+*.jar
+*.war
+*.ear
+
+# Dependency directories
+node_modules/
+.pnpm-store/
+
+# Local databases and runtime data
+data/
+*.mv.db
+*.trace.db
+*.db
+*.sqlite
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDE, OS, and temporary files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+decisions.tsv
+.audit/
