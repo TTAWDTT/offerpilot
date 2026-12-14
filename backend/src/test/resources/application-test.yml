@@ -1,0 +1,19 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:offerpilot_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  artemis:
+    mode: embedded
+    embedded:
+      enabled: true
+      persistent: false
+      queues: offerpilot.resume.parse,offerpilot.jd.match,offerpilot.interview.prep,DLQ
+
+offerpilot:
+  jms:
+    max-delivery-attempts: 3
+    redelivery-delay-ms: 100
+  llm:
+    api-key: ""
