@@ -1,36 +1,38 @@
-import { useEffect, useState } from 'react';
-import { Activity, Briefcase, FileText, Layers } from 'lucide-react';
-import { fetchHealthStatus } from './api/client';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Activity,
+  Briefcase,
+  Database,
+  FileText,
+  Layers,
+  Loader2,
+  RotateCcw
+} from 'lucide-react';
+import {
+  fetchHealthStatus,
+  resetDemoWorkspace,
+  seedDemoWorkspace
+} from './api/client';
+import { AlertBanner } from './components/AlertBanner';
+import { JobStatusStrip } from './components/JobStatusStrip';
+import { useJobPoller } from './hooks/useJobPoller';
+import { AnalyticsObservabilityPage } from './pages/AnalyticsObservabilityPage';
+import { ExperienceLibraryPage } from './pages/ExperienceLibraryPage';
+import { JdMatchPage } from './pages/JdMatchPage';
+import { PipelinePrepPage } from './pages/PipelinePrepPage';
 
 type TabId = 'experiences' | 'match' | 'pipeline' | 'analytics';
 
 interface TabConfig {
   readonly id: TabId;
   readonly label: string;
-  readonly summary: string;
 }
 
 const TABS: readonly TabConfig[] = [
-  {
-    id: 'experiences',
-    label: 'Experience Library',
-    summary: 'Store modular project, internship, course, and research cards or import a resume asynchronously.'
-  },
-  {
-    id: 'match',
-    label: 'JD Match & Resume',
-    summary: 'Evaluate skill overlap, highlight missing requirements, and export a tailored Markdown resume.'
-  },
-  {
-    id: 'pipeline',
-    label: 'Pipeline & Prep',
-    summary: 'Track Kanban stages with optimistic locking and automatic stage-triggered interview prep packs.'
-  },
-  {
-    id: 'analytics',
-    label: 'Funnel & Observability',
-    summary: 'Inspect stage conversion funnels, recurring weak topics, and live JMS and Actuator metrics.'
-  }
+  { id: 'experiences', label: 'Experience Library' },
+  { id: 'match', label: 'JD Match & Resume' },
+  { id: 'pipeline', label: 'Pipeline & Prep' },
+  { id: 'analytics', label: 'Funnel & Observability' }
 ];
 
 function renderTabIcon(id: TabId) {
@@ -53,6 +55,20 @@ function renderTabIcon(id: TabId) {
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('experiences');
   const [backendStatus, setBackendStatus] = useState<string>('CHECKING');
+  const [selectedApplicationId, setSelectedApplicationId] = useState<number | null>(null);
+  const [refreshToken, setRefreshToken] = useState<number>(0);
+
+  const [demoBusy, setDemoBusy] = useState<boolean>(false);
+  const [banner, setBanner] = useState<{
+    readonly tone: 'success' | 'error' | 'info';
+    readonly message: string;
+  } | null>(null);
+
+  const { trackedJobs, hasActiveJobs, trackJob, dismissJob } = useJobPoller();
+
+  const bumpRefresh = useCallback(() => {
+    setRefreshToken((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -70,37 +86,105 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshToken]);
 
-  const currentTab = TABS.find((tab) => tab.id === activeTab) ?? TABS[0];
+  const handleSeedDemo = async () => {
+    setDemoBusy(true);
+    setBanner(null);
+    try {
+      const res = await seedDemoWorkspace();
+      setSelectedApplicationId(null);
+      bumpRefresh();
+      setBanner({
+        tone: 'success',
+        message: `Loaded demo workspace: ${res.experienceCount} experience cards, ${res.applicationCount} applications, ${res.noteCount} retrospectives.`
+      });
+    } catch (err) {
+      setBanner({
+        tone: 'error',
+        message: err instanceof Error ? err.message : 'Failed to load demo dataset.'
+      });
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    setDemoBusy(true);
+    setBanner(null);
+    try {
+      await resetDemoWorkspace();
+      setSelectedApplicationId(null);
+      bumpRefresh();
+      setBanner({
+        tone: 'info',
+        message: 'Workspace cleared. All experience cards, applications, and notes were removed.'
+      });
+    } catch (err) {
+      setBanner({
+        tone: 'error',
+        message: err instanceof Error ? err.message : 'Failed to reset workspace.'
+      });
+    } finally {
+      setDemoBusy(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-slate-900">OfferPilot</h1>
-            <p className="text-sm text-slate-500">Job and Graduate Application Command Center</p>
+            <p className="text-xs text-slate-500">
+              Job and Graduate Application Command Center · Jakarta EE + Artemis JMS + SE4AI
+            </p>
           </div>
-          <div className="flex items-center gap-3 text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+            {hasActiveJobs && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-sky-700 ring-1 ring-sky-200">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>JMS Jobs Running</span>
+              </span>
+            )}
             <span
               className={`rounded-full px-3 py-1 ${
                 backendStatus === 'UP'
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-amber-50 text-amber-700'
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
               }`}
             >
               Backend: {backendStatus}
             </span>
+            <button
+              type="button"
+              onClick={() => void handleSeedDemo()}
+              disabled={demoBusy}
+              className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              <Database className="h-3.5 w-3.5" />
+              <span>Load Demo Data</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleResetDemo()}
+              disabled={demoBusy}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset</span>
+            </button>
             <a
               href="/swagger-ui.html"
-              className="rounded-md border border-slate-200 px-3 py-1 text-slate-700 hover:bg-slate-100"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-md border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-100"
             >
               Swagger UI
             </a>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-2 px-6 pb-3">
+        <nav className="mx-auto flex max-w-7xl flex-wrap gap-2 px-6 pb-3">
           {TABS.map((tab) => (
             <button
               key={tab.id}
@@ -119,16 +203,53 @@ export default function App() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-8">
-        {currentTab && (
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">{currentTab.label}</h2>
-            <p className="mt-2 text-sm text-slate-600">{currentTab.summary}</p>
-            <p className="mt-4 text-xs text-slate-400">
-              Shared scaffold ready on main. Member C builds page views in feat/frontend-qa against docs/openapi.yaml.
-            </p>
-          </section>
+      <main className="mx-auto max-w-7xl px-6 py-6">
+        {banner && (
+          <div className="mb-4">
+            <AlertBanner
+              tone={banner.tone}
+              message={banner.message}
+              onDismiss={() => setBanner(null)}
+            />
+          </div>
         )}
+
+        <JobStatusStrip jobs={trackedJobs} onDismiss={dismissJob} />
+
+        {activeTab === 'experiences' && (
+          <ExperienceLibraryPage
+            refreshToken={refreshToken}
+            onTrackJob={trackJob}
+            onDataChanged={bumpRefresh}
+          />
+        )}
+        {activeTab === 'match' && (
+          <JdMatchPage
+            refreshToken={refreshToken}
+            selectedApplicationId={selectedApplicationId}
+            onSelectApplication={setSelectedApplicationId}
+            onOpenInPipeline={(id) => {
+              setSelectedApplicationId(id);
+              setActiveTab('pipeline');
+            }}
+            onTrackJob={trackJob}
+            onDataChanged={bumpRefresh}
+          />
+        )}
+        {activeTab === 'pipeline' && (
+          <PipelinePrepPage
+            refreshToken={refreshToken}
+            selectedApplicationId={selectedApplicationId}
+            onSelectApplication={setSelectedApplicationId}
+            onOpenInMatch={(id) => {
+              setSelectedApplicationId(id);
+              setActiveTab('match');
+            }}
+            onTrackJob={trackJob}
+            onDataChanged={bumpRefresh}
+          />
+        )}
+        {activeTab === 'analytics' && <AnalyticsObservabilityPage refreshToken={refreshToken} />}
       </main>
     </div>
   );
