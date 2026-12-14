@@ -1,0 +1,976 @@
+openapi: 3.0.3
+info:
+  title: OfferPilot API
+  version: 1.0.0
+  description: Authoritative REST contract for OfferPilot (CST3492 Assignment B, Team T04).
+servers:
+  - url: http://localhost:8080
+    description: Local Spring Boot server
+tags:
+  - name: Experiences
+    description: Member A - Experience asset library CRUD
+  - name: Applications
+    description: Member A - Application pipeline, Kanban stage updates, and interview notes
+  - name: Analytics
+    description: Member A - Conversion funnel and weak-topic analytics
+  - name: Demo
+    description: Member A - Idempotent demo dataset seed and reset
+  - name: Resumes
+    description: Member B - Async resume ingestion via JMS
+  - name: AIArtifacts
+    description: Member B - Match reports, tailored resumes, and interview prep packs
+  - name: Jobs
+    description: Member B - Async JMS job tracking
+  - name: Observability
+    description: Member B - Runtime health, queue stats, and AI mode summary
+
+paths:
+  /api/experiences:
+    get:
+      tags: [Experiences]
+      summary: List experience cards ordered by updatedAt DESC, id DESC
+      parameters:
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/ExperienceCategory'
+        - name: skill
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Experience card list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExperienceCardResponse'
+    post:
+      tags: [Experiences]
+      summary: Create an experience card
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExperienceCardRequest'
+      responses:
+        '201':
+          description: Created experience card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperienceCardResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/experiences/{id}:
+    get:
+      tags: [Experiences]
+      summary: Get one experience card
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Experience card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperienceCardResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Experiences]
+      summary: Update an experience card
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExperienceCardRequest'
+      responses:
+        '200':
+          description: Updated experience card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperienceCardResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Experiences]
+      summary: Delete an experience card
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/resumes/parse-text:
+    post:
+      tags: [Resumes]
+      summary: Enqueue plain-text resume parsing over JMS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeTextParseRequest'
+      responses:
+        '202':
+          description: Resume parsing job queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/resumes/parse-pdf:
+    post:
+      tags: [Resumes]
+      summary: Enqueue PDF resume parsing over JMS (0 < size <= 5 MB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '202':
+          description: PDF resume parsing job queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/applications:
+    get:
+      tags: [Applications]
+      summary: List applications ordered by updatedAt DESC, id DESC
+      parameters:
+        - name: stage
+          in: query
+          schema:
+            $ref: '#/components/schemas/ApplicationStage'
+      responses:
+        '200':
+          description: Application list with latest match summary
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApplicationSummaryResponse'
+    post:
+      tags: [Applications]
+      summary: Create an application and enqueue async JD matching
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApplicationRequest'
+      responses:
+        '201':
+          description: Application created and JD match job queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateApplicationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/applications/{id}:
+    get:
+      tags: [Applications]
+      summary: Get application detail with stage history, latest match report, prep packs, and notes
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Full application detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Applications]
+      summary: Delete an application and its child records
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/applications/{id}/stage:
+    patch:
+      tags: [Applications]
+      summary: Update pipeline stage with optimistic locking and auto-triggered interview prep
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStageRequest'
+      responses:
+        '200':
+          description: Stage updated or idempotent no-op
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateStageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/applications/{id}/match:
+    get:
+      tags: [AIArtifacts]
+      summary: Get latest match report and tailored Markdown resume for an application
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Latest match report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchReportResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [AIArtifacts]
+      summary: Re-enqueue async JD matching after experience library edits
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                topN:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 3
+      responses:
+        '202':
+          description: Match job queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/applications/{id}/interview-prep:
+    get:
+      tags: [AIArtifacts]
+      summary: List interview preparation packs generated for an application
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Interview prep packs ordered by generatedAt DESC
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InterviewPrepPackResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/applications/{id}/notes:
+    get:
+      tags: [Applications]
+      summary: List interview retrospectives for an application
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Interview notes ordered by createdAt DESC
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InterviewNoteResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Applications]
+      summary: Record an interview retrospective and weak topics
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInterviewNoteRequest'
+      responses:
+        '201':
+          description: Created retrospective note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterviewNoteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/jobs:
+    get:
+      tags: [Jobs]
+      summary: List recent async JMS jobs ordered by createdAt DESC
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Async job list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AsyncJobResponse'
+
+  /api/jobs/{jobId}:
+    get:
+      tags: [Jobs]
+      summary: Get status and result metadata of one async JMS job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Async job status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/analytics/funnel:
+    get:
+      tags: [Analytics]
+      summary: Get pipeline stage reach counts, conversion rates, current distribution, and top weak topics
+      responses:
+        '200':
+          description: Analytics funnel summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsFunnelResponse'
+
+  /api/demo/seed:
+    post:
+      tags: [Demo]
+      summary: Idempotently reset workspace and load realistic demo dataset
+      responses:
+        '200':
+          description: Demo workspace seeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoOperationResponse'
+
+  /api/demo/reset:
+    post:
+      tags: [Demo]
+      summary: Clear all records in workspace
+      responses:
+        '200':
+          description: Workspace cleared
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoOperationResponse'
+
+  /api/observability/summary:
+    get:
+      tags: [Observability]
+      summary: Return live JMS job metrics, configured AI mode, and database profile summary
+      responses:
+        '200':
+          description: Runtime observability snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObservabilitySummaryResponse'
+
+components:
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  responses:
+    BadRequest:
+      description: Validation or malformed input error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflict:
+      description: Optimistic locking version conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+  schemas:
+    ExperienceCategory:
+      type: string
+      enum: [PROJECT, INTERNSHIP, COURSE, RESEARCH, AWARD]
+
+    ApplicationType:
+      type: string
+      enum: [JOB, INTERNSHIP, GRAD_SCHOOL]
+
+    ApplicationStage:
+      type: string
+      enum: [SAVED, APPLIED, ONLINE_ASSESSMENT, INTERVIEW_1, INTERVIEW_2, OFFER, REJECTED]
+
+    AsyncJobType:
+      type: string
+      enum: [RESUME_PARSE, JD_MATCH, INTERVIEW_PREP]
+
+    AsyncJobStatus:
+      type: string
+      enum: [QUEUED, PROCESSING, COMPLETED, FAILED]
+
+    AiMode:
+      type: string
+      enum: [LLM, FALLBACK]
+
+    ApiError:
+      type: object
+      required: [code, message, details, timestamp]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    ExperienceCardRequest:
+      type: object
+      required: [category, title, summary]
+      properties:
+        category:
+          $ref: '#/components/schemas/ExperienceCategory'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        organization:
+          type: string
+          maxLength: 120
+          nullable: true
+        timeframe:
+          type: string
+          maxLength: 60
+          nullable: true
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        highlights:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 300
+        skills:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 40
+
+    ExperienceCardResponse:
+      allOf:
+        - $ref: '#/components/schemas/ExperienceCardRequest'
+        - type: object
+          required: [id, highlights, skills, createdAt, updatedAt]
+          properties:
+            id:
+              type: integer
+              format: int64
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    ResumeTextParseRequest:
+      type: object
+      required: [rawText]
+      properties:
+        rawText:
+          type: string
+          minLength: 20
+          maxLength: 30000
+        sourceLabel:
+          type: string
+          maxLength: 120
+          nullable: true
+
+    AsyncJobAcceptedResponse:
+      type: object
+      required: [jobId, jobType, status]
+      properties:
+        jobId:
+          type: string
+        jobType:
+          $ref: '#/components/schemas/AsyncJobType'
+        status:
+          $ref: '#/components/schemas/AsyncJobStatus'
+
+    AsyncJobResponse:
+      type: object
+      required: [jobId, jobType, status, attemptCount, createdAt, updatedAt]
+      properties:
+        jobId:
+          type: string
+        jobType:
+          $ref: '#/components/schemas/AsyncJobType'
+        status:
+          $ref: '#/components/schemas/AsyncJobStatus'
+        applicationId:
+          type: integer
+          format: int64
+          nullable: true
+        createdCount:
+          type: integer
+          nullable: true
+        aiMode:
+          $ref: '#/components/schemas/AiMode'
+          nullable: true
+        errorSummary:
+          type: string
+          nullable: true
+        attemptCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateApplicationRequest:
+      type: object
+      required: [applicationType, targetTitle, organization, description]
+      properties:
+        applicationType:
+          $ref: '#/components/schemas/ApplicationType'
+        targetTitle:
+          type: string
+          minLength: 1
+          maxLength: 120
+        organization:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 20
+          maxLength: 20000
+        initialStage:
+          $ref: '#/components/schemas/ApplicationStage'
+          default: SAVED
+        topN:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 3
+
+    CreateApplicationResponse:
+      type: object
+      required: [application, matchJobId]
+      properties:
+        application:
+          $ref: '#/components/schemas/ApplicationSummaryResponse'
+        matchJobId:
+          type: string
+
+    ApplicationSummaryResponse:
+      type: object
+      required: [id, applicationType, targetTitle, organization, stage, topN, version, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        applicationType:
+          $ref: '#/components/schemas/ApplicationType'
+        targetTitle:
+          type: string
+        organization:
+          type: string
+        stage:
+          $ref: '#/components/schemas/ApplicationStage'
+        topN:
+          type: integer
+        version:
+          type: integer
+          format: int64
+        latestMatchScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+        latestMatchAiMode:
+          $ref: '#/components/schemas/AiMode'
+          nullable: true
+        prepPackCount:
+          type: integer
+        noteCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    StageHistoryEntry:
+      type: object
+      required: [id, toStage, changedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        fromStage:
+          $ref: '#/components/schemas/ApplicationStage'
+          nullable: true
+        toStage:
+          $ref: '#/components/schemas/ApplicationStage'
+        changedAt:
+          type: string
+          format: date-time
+
+    MatchReportResponse:
+      type: object
+      required: [id, applicationId, matchScore, matchedSkills, missingSkills, selectedCardIds, tailoredResumeMarkdown, aiMode, generatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        applicationId:
+          type: integer
+          format: int64
+        matchScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        matchedSkills:
+          type: array
+          items:
+            type: string
+        missingSkills:
+          type: array
+          items:
+            type: string
+        selectedCardIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        tailoredResumeMarkdown:
+          type: string
+        aiMode:
+          $ref: '#/components/schemas/AiMode'
+        generatedAt:
+          type: string
+          format: date-time
+
+    InterviewQuestionItem:
+      type: object
+      required: [question, focusTopic, rationale, suggestedApproach]
+      properties:
+        question:
+          type: string
+        focusTopic:
+          type: string
+        rationale:
+          type: string
+        suggestedApproach:
+          type: string
+
+    InterviewPrepPackResponse:
+      type: object
+      required: [id, applicationId, triggerStage, questions, aiMode, generatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        applicationId:
+          type: integer
+          format: int64
+        triggerStage:
+          $ref: '#/components/schemas/ApplicationStage'
+        questions:
+          type: array
+          minItems: 5
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/InterviewQuestionItem'
+        aiMode:
+          $ref: '#/components/schemas/AiMode'
+        generatedAt:
+          type: string
+          format: date-time
+
+    CreateInterviewNoteRequest:
+      type: object
+      required: [roundName, notes]
+      properties:
+        roundName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        notes:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        weakTopics:
+          type: array
+          maxItems: 15
+          items:
+            type: string
+            maxLength: 60
+        selfRating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+
+    InterviewNoteResponse:
+      type: object
+      required: [id, applicationId, roundName, notes, weakTopics, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        applicationId:
+          type: integer
+          format: int64
+        roundName:
+          type: string
+        notes:
+          type: string
+        weakTopics:
+          type: array
+          items:
+            type: string
+        selfRating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ApplicationDetailResponse:
+      type: object
+      required: [id, applicationType, targetTitle, organization, description, stage, topN, version, stageHistory, prepPacks, notes, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        applicationType:
+          $ref: '#/components/schemas/ApplicationType'
+        targetTitle:
+          type: string
+        organization:
+          type: string
+        description:
+          type: string
+        stage:
+          $ref: '#/components/schemas/ApplicationStage'
+        topN:
+          type: integer
+        version:
+          type: integer
+          format: int64
+        latestMatchReport:
+          $ref: '#/components/schemas/MatchReportResponse'
+          nullable: true
+        stageHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/StageHistoryEntry'
+        prepPacks:
+          type: array
+          items:
+            $ref: '#/components/schemas/InterviewPrepPackResponse'
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/InterviewNoteResponse'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpdateStageRequest:
+      type: object
+      required: [stage, version]
+      properties:
+        stage:
+          $ref: '#/components/schemas/ApplicationStage'
+        version:
+          type: integer
+          format: int64
+
+    UpdateStageResponse:
+      type: object
+      required: [application, idempotent]
+      properties:
+        application:
+          $ref: '#/components/schemas/ApplicationSummaryResponse'
+        idempotent:
+          type: boolean
+        prepJobId:
+          type: string
+          nullable: true
+
+    FunnelStageMetric:
+      type: object
+      required: [stage, reachedCount, currentCount, stageConversionRate]
+      properties:
+        stage:
+          $ref: '#/components/schemas/ApplicationStage'
+        reachedCount:
+          type: integer
+        currentCount:
+          type: integer
+        stageConversionRate:
+          type: number
+          format: double
+
+    WeakTopicMetric:
+      type: object
+      required: [topic, count]
+      properties:
+        topic:
+          type: string
+        count:
+          type: integer
+
+    AnalyticsFunnelResponse:
+      type: object
+      required: [totalApplications, averageMatchScore, stages, topWeakTopics]
+      properties:
+        totalApplications:
+          type: integer
+        averageMatchScore:
+          type: number
+          format: double
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/FunnelStageMetric'
+        topWeakTopics:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeakTopicMetric'
+
+    DemoOperationResponse:
+      type: object
+      required: [experienceCount, applicationCount, noteCount]
+      properties:
+        experienceCount:
+          type: integer
+        applicationCount:
+          type: integer
+        noteCount:
+          type: integer
+
+    ObservabilitySummaryResponse:
+      type: object
+      required: [activeProfile, databaseEngine, jmsMode, configuredAiMode, jobsQueued, jobsProcessing, jobsCompleted, jobsFailed]
+      properties:
+        activeProfile:
+          type: string
+        databaseEngine:
+          type: string
+        jmsMode:
+          type: string
+        configuredAiMode:
+          $ref: '#/components/schemas/AiMode'
+        jobsQueued:
+          type: integer
+          format: int64
+        jobsProcessing:
+          type: integer
+          format: int64
+        jobsCompleted:
+          type: integer
+          format: int64
+        jobsFailed:
+          type: integer
+          format: int64
