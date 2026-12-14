@@ -75,8 +75,8 @@ Run these commands from the repository root and confirm they pass before pushing
 npm --prefix frontend run build
 ```
 
-- Secret and hygiene scan on staged files (failure signal: any matched secret or forbidden artifact):
+- Secret and hygiene scan on staged files (failure signal: non-empty output listing a forbidden file):
 
 ```sh
-git diff --cached --name-only | grep -E '(^|/)\.env($|\.)|target/|node_modules/|\.mv\.db$'
+git diff --cached --name-only | grep -vE '(^|/)\.env\.example$' | grep -E '(^|/)\.env($|\.)|target/|node_modules/|dist/|\.mv\.db$'
 ```
