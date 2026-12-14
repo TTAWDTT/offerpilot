@@ -1,0 +1,11 @@
+Scaffold verification evidence (local build host: OpenJDK 21.0.12.1, Node v24.21.0)
+- Backend command: ./backend/mvnw -f backend/pom.xml -B test
+  Result: Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 (BUILD SUCCESS, 4.253 s)
+  Verified: Flyway V1__init_schema.sql + Hibernate ddl-auto=validate on H2 PostgreSQL mode;
+            /actuator/health (200 UP: db=H2, jms=ActiveMQ);
+            /actuator/prometheus (200, jvm_ metrics exposed);
+            /v3/api-docs (200, OfferPilot API);
+            embedded ActiveMQ Artemis Jakarta JMS 3.1 send/receive;
+            AsyncJobDispatcher persistence + offerpilot.jms.jobs.enqueued metric.
+- Frontend command: npm --prefix frontend run build
+  Result: tsc --noEmit && vite build succeeded (0 TS errors, 1573 modules transformed, 612 ms).
