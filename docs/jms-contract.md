@@ -16,6 +16,7 @@ All queue names are exported as Java constants in `edu.tongji.offerpilot.shared.
 | `RESUME_PARSE` | `offerpilot.resume.parse` | Member B (`ResumeController`) | Member B (`ResumeParseConsumer`) | Split pasted or PDF-extracted resume text into experience cards |
 | `JD_MATCH` | `offerpilot.jd.match` | Member A (`ApplicationService`) and Member B (`AiArtifactController`) | Member B (`JdMatchConsumer`) | Score JD skill overlap, select top cards, and build tailored Markdown resume |
 | `INTERVIEW_PREP` | `offerpilot.interview.prep` | Member A (`ApplicationService`) | Member B (`InterviewPrepConsumer`) | Generate 5 to 8 project-grounded and JD-grounded interview questions |
+| `JOB_FEED_SYNC` | `offerpilot.job.sync` | Member B (`JobPoolController`) | Member B (`JobFeedSyncConsumer`) | Ingest curated China campus jobs plus live V2EX and RubyChina feeds with closed-post filtering |
 | `DEAD_LETTER` | `DLQ` | ActiveMQ Artemis redelivery policy | Monitored via Actuator and tests | Capture exhausted messages after max redelivery attempts |
 
 ## Message payload schemas
@@ -52,6 +53,16 @@ Messages travel as UTF-8 JSON text messages serialized by Jackson (`ObjectMapper
 	"workspaceId": "default",
 	"applicationId": 42,
 	"triggerStage": "INTERVIEW_1"
+}
+```
+
+### `offerpilot.job.sync`
+
+```json
+{
+	"jobId": "550e8400-e29b-41d4-a716-446655440003",
+	"workspaceId": "default",
+	"includeLiveFeeds": true
 }
 ```
 

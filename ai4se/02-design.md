@@ -43,6 +43,12 @@ All personal identifiers and credentials have been omitted.
 - **AI output summary:** Compared PostgreSQL-specific `JSONB` arrays against standard `TEXT` JSON columns paired with relational foreign keys and check constraints.
 - **Team decision:** **Accepted `TEXT` JSON columns.** Keeps one single Flyway migration (`V1__init_schema.sql`) running identically in local H2 tests and production PostgreSQL without dialect branching.
 
+### Exchange 4: Product review revision adding Profile bio, domestic Chinese tech job pool, and Warm Editorial UI
+
+- **Prompt summary:** During review of the initial frontend preview, the team rejected the generic cool-gray admin aesthetic, flagged the missing student profile self-introduction, and required domestic Chinese technical job recommendations instead of manual JD pasting alone.
+- **AI output summary:** Recalled visual tokens from prior team projects (`kanban`, `wordbook`, `zhenluo-twin`, `folio`), built three throwaway interactive visual prototypes (Warm Editorial Paper, Obsidian Atmospheric Glass, Swiss 3-Pane Studio), and live-probed open domestic Chinese tech job feeds (verifying V2EX Jobs and RubyChina Jobs JSON APIs without login walls). Proposed Flyway migration `V2__profile_and_job_pool.sql` (`student_profiles` and `job_pool_items`), a fourth JMS queue (`offerpilot.job.sync`), and curated China campus fallback data.
+- **Team decision:** **Accepted Variant 1 (Warm Editorial Paper) plus the V2 contract upgrade.** Updated `docs/01-requirements.md`, `docs/schema.sql`, `docs/openapi.yaml`, `docs/jms-contract.md`, `AGENTS.md`, and shared baseline entities on `main` before rebuilding Member C's frontend.
+
 ## Stage 2 evidence and check log
 
 - Architecture and 3-person split: `docs/02-architecture.md`

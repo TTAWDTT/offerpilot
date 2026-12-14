@@ -157,6 +157,40 @@ All AI-assisted tasks run through one shared gateway that supports real OpenAI-c
   - When `OFFERPILOT_LLM_API_KEY` is set, the gateway calls the configured endpoint with strict JSON output instructions and a bounded timeout; if the upstream call errors, times out, or returns invalid JSON, the gateway logs the failure metric, falls back cleanly to the deterministic engine, and sets `aiMode = FALLBACK` without crashing the JMS worker.
   - The UI displays an explicit badge (`LLM` or `Local Fallback`) on every generated match report, tailored resume, and interview prep pack.
 
+### FR-08: Student profile and self-introduction
+
+Users maintain one student profile with a self-introduction bio, target cities, target roles, core skills, and public links.
+
+- Data shape (`text`, `numeric-range`, `collection`, `stateful`):
+  - `fullName`: required non-blank string, 1 to 80 Unicode code points.
+  - `university`: optional string, max 120 code points.
+  - `major`: optional string, max 120 code points.
+  - `graduationYear`: optional integer in `[2020, 2035]`.
+  - `targetCities`: deduplicated case-insensitive list of 0 to 10 city names, each max 40 code points.
+  - `targetRoles`: deduplicated case-insensitive list of 0 to 10 role names, each max 60 code points.
+  - `selfIntroduction`: optional string, max 1500 code points.
+  - `coreSkills`: deduplicated case-insensitive list of 0 to 30 skills, each max 40 code points.
+  - `links`: ordered list of 0 to 5 public URLs, each max 300 code points.
+- Acceptance criteria:
+  - `GET /api/profile` returns HTTP `200` with the saved workspace profile, or a clean default profile shell if the user has not saved one yet.
+  - `PUT /api/profile` validates bounds, normalizes lists, persists changes in `student_profiles`, and returns HTTP `200`.
+  - Tailored resumes (`FR-03`) incorporate the profile header and `selfIntroduction`, and domestic job recommendations (`FR-09`) incorporate `selfIntroduction`, `targetCities`, `targetRoles`, and `coreSkills`.
+
+### FR-09: Domestic tech job pool and automatic recommendations
+
+The backend aggregates domestic Chinese technical jobs and graduate opportunities from verified public feeds plus a built-in China campus catalog, then ranks them automatically against the user's profile and experience cards.
+
+- Data shape (`io`, `collection`, `numeric-range`, `stateful`, `variants`):
+  - `source`: bounded enum `V2EX_LIVE`, `RUBYCHINA_LIVE`, `CURATED_CHINA_CAMPUS`.
+  - Live public feeds verified without login: V2EX Jobs API (`https://www.v2ex.com/api/topics/show.json?node_name=jobs`) and RubyChina Jobs API (`https://ruby-china.org/api/v3/topics.json?node_id=25`).
+  - Closed or spam titles containing `已招到`, `招聘结束`, `已关闭`, `举报`, `骗子`, or `钓鱼` are excluded during ingestion.
+  - `matchScore`: integer bounded in `[0, 100]`, combining skill and keyword overlap with a bounded city-match boost when `city` matches `student_profiles.targetCities`.
+- Acceptance criteria:
+  - `POST /api/job-pool/sync` enqueues a `JOB_FEED_SYNC` job on `offerpilot.job.sync` and returns HTTP `202` with `jobId`.
+  - The JMS consumer upserts the curated China campus catalog and optionally fetches live V2EX and RubyChina feeds, deduplicating by `(workspace_id, source, external_id)` so repeated syncs never create duplicate rows, and gracefully completing with curated items when live networks fail or time out.
+  - `GET /api/job-pool/recommendations` supports optional `city`, `source`, and `query` filters and returns active jobs ranked by `matchScore` descending, then `cityMatched` descending, then `id` descending.
+  - `POST /api/job-pool/{id}/track` converts a pooled job into a tracked `applications` record, logs initial `stage_history`, enqueues `JD_MATCH` over JMS, and returns both `application` and `matchJobId`.
+
 ## Non-functional requirements
 
 - **NFR-01 (Multi-tier separation and persistence):** Browser React SPA communicates only over JSON REST APIs with the Spring Boot server. Server persists all domain state in relational tables via JPA. Data survives backend restarts under the local file-backed H2 profile.
@@ -198,6 +232,12 @@ Applied `spec-probes` before any architecture or code exists. Every raised item 
 | FR-05 | collection | Unit and cardinality | Counting an application that skipped `ONLINE_ASSESSMENT` directly from `APPLIED` to `INTERVIEW_1` | `resolved: explicit` | Count strictly from recorded `stage_history` entries so skipped stages are not fabricated (FR-05) |
 | FR-06 | stateful | Idempotency | Clicking demo seed twice in a row | `resolved: explicit` | Reset prior demo records before inserting so count stays fixed (FR-06) |
 | FR-07 | variants | Variant coverage | Invalid JSON or timeout from real LLM API | `resolved: backstop` | Automated Mockito test simulates malformed JSON and timeout, asserting fallback completion with `aiMode = FALLBACK` (FR-07) |
+| FR-08 | stateful | Empty and degenerate | Reading `/api/profile` before user saves a profile | `resolved: explicit` | Return HTTP `200` with a clean empty-default profile shell rather than HTTP `404` (FR-08) |
+| FR-08 | numeric-range | Boundary values | `graduationYear` at `2019`, `2020`, `2035`, `2036`, and `null` | `resolved: explicit` | Accept `null` and `[2020, 2035]`; reject `2019` and `2036` with HTTP `400` (FR-08) |
+| FR-09 | stateful | Idempotency | Running `POST /api/job-pool/sync` twice in a row | `resolved: explicit` | Unique key `(workspace_id, source, external_id)` upserts cleanly with zero duplicate jobs (FR-09) |
+| FR-09 | io | Concurrency and network failure | V2EX or RubyChina unreachable during sync | `resolved: explicit` | Consumer catches live-feed timeout, retains curated China campus catalog, and completes cleanly without crashing (FR-09) |
+| FR-09 | numeric-range | Boundary values and overflow | City-match boost added to a 95% skill match | `resolved: explicit` | Clamp final `matchScore` strictly within `[0, 100]` (FR-09) |
+| FR-09 | text | Variants and filtering | RubyChina or V2EX post titled `[已招到]` or `【举报】` | `resolved: explicit` | Exclude closed and spam titles during sync ingestion (FR-09) |
 
 ### Prohibition probes
 
@@ -207,6 +247,7 @@ Applied `spec-probes` before any architecture or code exists. Every raised item 
 | PR-02 | Hidden fallback | The UI must never pretend a deterministic fallback output came from a live LLM; every AI artifact must display its true `aiMode`. | `resolved: explicit` | FR-07 transparency requirement |
 | PR-03 | Shaming rejection framing | Rejections in the pipeline and analytics must use neutral, constructive wording focused on skill gaps and interview prep rather than discouraging labels. | `resolved: judgment` | `assumption` (user respect) |
 | PR-04 | Secret and PII leakage | API keys, raw private emails, and uploaded resume PII must never appear in server logs, Actuator endpoints, or committed `ai4se/` records. | `resolved: explicit` | NFR-03 and Assignment B AI4SE policy |
+| PR-05 | Misleading job provenance | Built-in curated China campus jobs must be labeled `CURATED_CHINA_CAMPUS` and never disguised as `V2EX_LIVE` or `RUBYCHINA_LIVE`. | `resolved: explicit` | FR-09 source transparency |
 
 ### Open items carried forward for Stage 1 user review
 
@@ -216,7 +257,7 @@ Applied `spec-probes` before any architecture or code exists. Every raised item 
 
 ### Spec-probe summary counts
 
-- Applicable probes raised: 20 (16 edge probes, 4 prohibition probes)
-- Resolved: 20 (`explicit`: 17, `backstop`: 1, `judgment`: 2)
+- Applicable probes raised: 27 (22 edge probes, 5 prohibition probes)
+- Resolved: 27 (`explicit`: 24, `backstop`: 1, `judgment`: 2)
 - Dismissed: 0
 - Unresolved product and environment open items: 3 (listed above for operator review)

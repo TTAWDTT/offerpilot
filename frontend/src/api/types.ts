@@ -11,7 +11,9 @@ export type ApplicationStage =
   | 'OFFER'
   | 'REJECTED';
 
-export type AsyncJobType = 'RESUME_PARSE' | 'JD_MATCH' | 'INTERVIEW_PREP';
+export type AsyncJobType = 'RESUME_PARSE' | 'JD_MATCH' | 'INTERVIEW_PREP' | 'JOB_FEED_SYNC';
+
+export type JobPoolSource = 'V2EX_LIVE' | 'RUBYCHINA_LIVE' | 'CURATED_CHINA_CAMPUS';
 
 export type AsyncJobStatus = 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
 
@@ -215,4 +217,52 @@ export interface ObservabilitySummaryResponse {
   readonly jobsProcessing: number;
   readonly jobsCompleted: number;
   readonly jobsFailed: number;
+}
+
+export interface StudentProfileRequest {
+  readonly fullName: string;
+  readonly university?: string | null;
+  readonly major?: string | null;
+  readonly graduationYear?: number | null;
+  readonly targetCities?: readonly string[];
+  readonly targetRoles?: readonly string[];
+  readonly selfIntroduction?: string;
+  readonly coreSkills?: readonly string[];
+  readonly links?: readonly string[];
+}
+
+export interface StudentProfileResponse {
+  readonly fullName: string;
+  readonly university: string | null;
+  readonly major: string | null;
+  readonly graduationYear: number | null;
+  readonly targetCities: readonly string[];
+  readonly targetRoles: readonly string[];
+  readonly selfIntroduction: string;
+  readonly coreSkills: readonly string[];
+  readonly links: readonly string[];
+  readonly updatedAt: string;
+}
+
+export interface JobFeedSyncRequest {
+  readonly includeLiveFeeds?: boolean;
+}
+
+export interface JobPoolRecommendationResponse {
+  readonly id: number;
+  readonly source: JobPoolSource;
+  readonly title: string;
+  readonly organization: string;
+  readonly city: string;
+  readonly salaryRange: string | null;
+  readonly applicationType: ApplicationType;
+  readonly description: string;
+  readonly skills: readonly string[];
+  readonly sourceUrl: string | null;
+  readonly matchScore: number;
+  readonly matchedSkills: readonly string[];
+  readonly missingSkills: readonly string[];
+  readonly cityMatched: boolean;
+  readonly alreadyTrackedApplicationId: number | null;
+  readonly fetchedAt: string;
 }

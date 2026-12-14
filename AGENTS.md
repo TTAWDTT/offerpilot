@@ -20,11 +20,11 @@ Team T04 splits parallel implementation into three non-overlapping branches crea
 
 | Member | Branch | Allowed write paths | AI4SE log file |
 | --- | --- | --- | --- |
-| Member A | `feat/core-api` | `backend/src/main/java/edu/tongji/offerpilot/{experience,application,analytics,demo}/**`, matching tests in `backend/src/test/java/edu/tongji/offerpilot/{experience,application,analytics,demo}/**` | `ai4se/03-impl-core.md` |
-| Member B | `feat/jms-ai-ops` | `backend/src/main/java/edu/tongji/offerpilot/{resume,jms,ai,observability}/**`, matching tests in `backend/src/test/java/edu/tongji/offerpilot/{resume,jms,ai,observability}/**`, `docker/**` | `ai4se/03-impl-jms-ai.md` |
+| Member A | `feat/core-api` | `backend/src/main/java/edu/tongji/offerpilot/{profile,experience,application,analytics,demo}/**`, matching tests in `backend/src/test/java/edu/tongji/offerpilot/{profile,experience,application,analytics,demo}/**` | `ai4se/03-impl-core.md` |
+| Member B | `feat/jms-ai-ops` | `backend/src/main/java/edu/tongji/offerpilot/{resume,jobpool,jms,ai,observability}/**`, matching tests in `backend/src/test/java/edu/tongji/offerpilot/{resume,jobpool,jms,ai,observability}/**`, `docker/**` | `ai4se/03-impl-jms-ai.md` |
 | Member C | `feat/frontend-qa` | `frontend/src/**` (except `frontend/src/api/types.ts` unless approved), `backend/src/test/java/edu/tongji/offerpilot/e2e/**`, `docs/report/**`, `docs/slides/**` | `ai4se/03-impl-frontend-qa.md` |
 
-Shared files locked on `main`: `backend/pom.xml`, `backend/src/main/resources/application*.yml`, `backend/src/main/resources/db/migration/V1__init_schema.sql`, `backend/src/main/java/edu/tongji/offerpilot/shared/**`, `frontend/package.json`, `frontend/src/api/types.ts`, `.github/workflows/ci.yml`, `AGENTS.md`.
+Shared files locked on `main`: `backend/pom.xml`, `backend/src/main/resources/application*.yml`, `backend/src/main/resources/db/migration/V1__init_schema.sql`, `backend/src/main/resources/db/migration/V2__profile_and_job_pool.sql`, `backend/src/main/java/edu/tongji/offerpilot/shared/**`, `frontend/package.json`, `frontend/src/api/types.ts`, `.github/workflows/ci.yml`, `AGENTS.md`.
 
 ## 3. Keep local builds and tests zero-external-dependency
 

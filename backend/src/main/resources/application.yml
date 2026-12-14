@@ -29,7 +29,7 @@ spring:
     embedded:
       enabled: true
       persistent: false
-      queues: offerpilot.resume.parse,offerpilot.jd.match,offerpilot.interview.prep,DLQ
+      queues: offerpilot.resume.parse,offerpilot.jd.match,offerpilot.interview.prep,offerpilot.job.sync,DLQ
 
 management:
   endpoints:

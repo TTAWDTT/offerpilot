@@ -10,4 +10,6 @@ public interface AsyncJobDispatcher {
 	AsyncJob enqueueJdMatch(String workspaceId, Long applicationId, int topN);
 
 	AsyncJob enqueueInterviewPrep(String workspaceId, Long applicationId, ApplicationStage triggerStage);
+
+	AsyncJob enqueueJobFeedSync(String workspaceId, boolean includeLiveFeeds);
 }

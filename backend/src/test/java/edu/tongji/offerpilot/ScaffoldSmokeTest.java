@@ -7,12 +7,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import edu.tongji.offerpilot.shared.entity.ApplicationRecord;
 import edu.tongji.offerpilot.shared.entity.AsyncJob;
+import edu.tongji.offerpilot.shared.entity.JobPoolItem;
+import edu.tongji.offerpilot.shared.entity.StudentProfile;
 import edu.tongji.offerpilot.shared.jms.AsyncJobDispatcher;
 import edu.tongji.offerpilot.shared.jms.JdMatchMessage;
 import edu.tongji.offerpilot.shared.model.ApplicationStage;
 import edu.tongji.offerpilot.shared.model.ApplicationType;
+import edu.tongji.offerpilot.shared.model.JobPoolSource;
 import edu.tongji.offerpilot.shared.repository.ApplicationRepository;
 import edu.tongji.offerpilot.shared.repository.AsyncJobRepository;
+import edu.tongji.offerpilot.shared.repository.JobPoolItemRepository;
+import edu.tongji.offerpilot.shared.repository.StudentProfileRepository;
 import edu.tongji.offerpilot.shared.util.JsonCodec;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
@@ -38,6 +43,12 @@ class ScaffoldSmokeTest {
 
 	@Autowired
 	private AsyncJobRepository asyncJobRepository;
+
+	@Autowired
+	private StudentProfileRepository studentProfileRepository;
+
+	@Autowired
+	private JobPoolItemRepository jobPoolItemRepository;
 
 	@Autowired
 	private AsyncJobDispatcher asyncJobDispatcher;
@@ -100,5 +111,39 @@ class ScaffoldSmokeTest {
 		assertThat(persisted.getApplicationId()).isEqualTo(saved.getId());
 		double afterCount = meterRegistry.counter("offerpilot.jms.jobs.enqueued", "type", "JD_MATCH").count();
 		assertThat(afterCount).isEqualTo(beforeCount + 1.0);
+	}
+
+	@Test
+	void v2ProfileAndDomesticJobPoolTablesPersistAndSyncDispatches() {
+		StudentProfile profile = new StudentProfile();
+		profile.setWorkspaceId("default");
+		profile.setFullName("Zhen Luo");
+		profile.setUniversity("Tongji University");
+		profile.setMajor("Computer Science");
+		profile.setGraduationYear(2027);
+		profile.setTargetCitiesJson("[\"Shanghai\",\"Hangzhou\"]");
+		profile.setTargetRolesJson("[\"Java Backend\"]");
+		profile.setSelfIntroduction("CS undergraduate focusing on Java backend and JMS.");
+		profile.setCoreSkillsJson("[\"Java\",\"Spring Boot\"]");
+		studentProfileRepository.save(profile);
+
+		JobPoolItem item = new JobPoolItem();
+		item.setWorkspaceId("default");
+		item.setSource(JobPoolSource.CURATED_CHINA_CAMPUS);
+		item.setExternalId("campus-java-sh-1");
+		item.setTitle("Java Backend Intern");
+		item.setOrganization("ByteDance");
+		item.setCity("Shanghai");
+		item.setSalaryRange("400-500 RMB/day");
+		item.setApplicationType(ApplicationType.INTERNSHIP);
+		item.setDescription("Build high-throughput Java services with Spring Boot and message queues.");
+		item.setSkillsJson("[\"Java\",\"Spring Boot\",\"JMS\"]");
+		JobPoolItem savedItem = jobPoolItemRepository.save(item);
+
+		assertThat(studentProfileRepository.findById("default")).isPresent();
+		assertThat(jobPoolItemRepository.findById(savedItem.getId())).isPresent();
+
+		AsyncJob syncJob = asyncJobDispatcher.enqueueJobFeedSync("default", false);
+		assertThat(asyncJobRepository.findById(syncJob.getId())).isPresent();
 	}
 }

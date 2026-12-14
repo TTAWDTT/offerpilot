@@ -57,6 +57,14 @@ public class JmsAsyncJobDispatcher implements AsyncJobDispatcher {
 		return job;
 	}
 
+	@Override
+	public AsyncJob enqueueJobFeedSync(String workspaceId, boolean includeLiveFeeds) {
+		AsyncJob job = saveQueuedJob(workspaceId, AsyncJobType.JOB_FEED_SYNC, null);
+		String payload = jsonCodec.toJson(new JobFeedSyncMessage(job.getId(), workspaceId, includeLiveFeeds));
+		dispatchAfterCommit(JmsQueues.JOB_FEED_SYNC, AsyncJobType.JOB_FEED_SYNC, payload);
+		return job;
+	}
+
 	private AsyncJob saveQueuedJob(String workspaceId, AsyncJobType type, Long applicationId) {
 		AsyncJob job = new AsyncJob();
 		job.setId(UUID.randomUUID().toString());

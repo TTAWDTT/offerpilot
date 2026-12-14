@@ -1,8 +1,1 @@
-openapi_version: 3.0.3
-path_count: 16
-operation_count: 23
-schema_count: 29
-broken_refs: 0
-sql_table_count: 7
-sql_tables: experience_cards, applications, stage_history, match_reports, interview_prep_packs, interview_notes, async_jobs
-CONTRACT_CHECK: PASS
+openapi_paths=20 ops=28 schemas=34 broken_refs=0 tables=9

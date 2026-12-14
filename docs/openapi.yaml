@@ -7,6 +7,8 @@ servers:
   - url: http://localhost:8080
     description: Local Spring Boot server
 tags:
+  - name: Profile
+    description: Member A - Student profile and self-introduction
   - name: Experiences
     description: Member A - Experience asset library CRUD
   - name: Applications
@@ -17,6 +19,8 @@ tags:
     description: Member A - Idempotent demo dataset seed and reset
   - name: Resumes
     description: Member B - Async resume ingestion via JMS
+  - name: JobPool
+    description: Member B - Domestic tech job pool sync, auto-recommendations, and one-click track
   - name: AIArtifacts
     description: Member B - Match reports, tailored resumes, and interview prep packs
   - name: Jobs
@@ -25,6 +29,112 @@ tags:
     description: Member B - Runtime health, queue stats, and AI mode summary
 
 paths:
+  /api/profile:
+    get:
+      tags: [Profile]
+      summary: Get student profile and self-introduction (returns default empty shell if unset)
+      responses:
+        '200':
+          description: Student profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentProfileResponse'
+    put:
+      tags: [Profile]
+      summary: Save or update student profile and self-introduction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentProfileRequest'
+      responses:
+        '200':
+          description: Updated student profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/job-pool/sync:
+    post:
+      tags: [JobPool]
+      summary: Enqueue async sync of curated China campus jobs plus live V2EX and RubyChina feeds
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobFeedSyncRequest'
+      responses:
+        '202':
+          description: Job feed sync queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+
+  /api/job-pool/recommendations:
+    get:
+      tags: [JobPool]
+      summary: List active domestic tech jobs ranked by match against profile and experience cards
+      parameters:
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: source
+          in: query
+          schema:
+            $ref: '#/components/schemas/JobPoolSource'
+        - name: query
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ranked domestic tech job recommendations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/JobPoolRecommendationResponse'
+
+  /api/job-pool/{id}/track:
+    post:
+      tags: [JobPool]
+      summary: Convert a domestic job pool item into a tracked application and enqueue JD matching
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                initialStage:
+                  $ref: '#/components/schemas/ApplicationStage'
+                  default: SAVED
+                topN:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 3
+      responses:
+        '201':
+          description: Application created from job pool item and JD match queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateApplicationResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/experiences:
     get:
       tags: [Experiences]
@@ -485,7 +595,11 @@ components:
 
     AsyncJobType:
       type: string
-      enum: [RESUME_PARSE, JD_MATCH, INTERVIEW_PREP]
+      enum: [RESUME_PARSE, JD_MATCH, INTERVIEW_PREP, JOB_FEED_SYNC]
+
+    JobPoolSource:
+      type: string
+      enum: [V2EX_LIVE, RUBYCHINA_LIVE, CURATED_CHINA_CAMPUS]
 
     AsyncJobStatus:
       type: string
@@ -974,3 +1088,147 @@ components:
         jobsFailed:
           type: integer
           format: int64
+
+    StudentProfileRequest:
+      type: object
+      required: [fullName]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        university:
+          type: string
+          maxLength: 120
+          nullable: true
+        major:
+          type: string
+          maxLength: 120
+          nullable: true
+        graduationYear:
+          type: integer
+          minimum: 2020
+          maximum: 2035
+          nullable: true
+        targetCities:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 40
+        targetRoles:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 60
+        selfIntroduction:
+          type: string
+          maxLength: 1500
+        coreSkills:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 40
+        links:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 300
+
+    StudentProfileResponse:
+      type: object
+      required: [fullName, targetCities, targetRoles, selfIntroduction, coreSkills, links, updatedAt]
+      properties:
+        fullName:
+          type: string
+        university:
+          type: string
+          nullable: true
+        major:
+          type: string
+          nullable: true
+        graduationYear:
+          type: integer
+          nullable: true
+        targetCities:
+          type: array
+          items:
+            type: string
+        targetRoles:
+          type: array
+          items:
+            type: string
+        selfIntroduction:
+          type: string
+        coreSkills:
+          type: array
+          items:
+            type: string
+        links:
+          type: array
+          items:
+            type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    JobFeedSyncRequest:
+      type: object
+      properties:
+        includeLiveFeeds:
+          type: boolean
+          default: true
+
+    JobPoolRecommendationResponse:
+      type: object
+      required: [id, source, title, organization, city, applicationType, description, skills, matchScore, matchedSkills, missingSkills, cityMatched, fetchedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        source:
+          $ref: '#/components/schemas/JobPoolSource'
+        title:
+          type: string
+        organization:
+          type: string
+        city:
+          type: string
+        salaryRange:
+          type: string
+          nullable: true
+        applicationType:
+          $ref: '#/components/schemas/ApplicationType'
+        description:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+        sourceUrl:
+          type: string
+          nullable: true
+        matchScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        matchedSkills:
+          type: array
+          items:
+            type: string
+        missingSkills:
+          type: array
+          items:
+            type: string
+        cityMatched:
+          type: boolean
+        alreadyTrackedApplicationId:
+          type: integer
+          format: int64
+          nullable: true
+        fetchedAt:
+          type: string
+          format: date-time
