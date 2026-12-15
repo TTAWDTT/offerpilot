@@ -62,6 +62,12 @@ public class ApplicationService {
 		application.setVersion(0L);
 		ApplicationRecord saved = applicationRepository.saveAndFlush(application);
 
+		StageHistory initialHistory = new StageHistory();
+		initialHistory.setApplicationId(saved.getId());
+		initialHistory.setFromStage(null);
+		initialHistory.setToStage(saved.getStage());
+		stageHistoryRepository.save(initialHistory);
+
 		AsyncJob matchJob = asyncJobDispatcher.enqueueJdMatch(DEFAULT_WORKSPACE, saved.getId(), saved.getTopN());
 		return new CreateApplicationResponse(mapper.toSummary(saved), matchJob.getId());
 	}

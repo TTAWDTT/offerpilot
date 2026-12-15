@@ -129,6 +129,12 @@ class ApplicationControllerTest {
 		assertThat(job.getJobType()).isEqualTo(AsyncJobType.JD_MATCH);
 		assertThat(job.getApplicationId()).isEqualTo(applicationId);
 		assertThat(asyncJobRepository.count()).isEqualTo(1);
+
+		mockMvc.perform(get("/api/applications/{id}", applicationId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.stageHistory", hasSize(1)))
+				.andExpect(jsonPath("$.stageHistory[0].fromStage").value(nullValue()))
+				.andExpect(jsonPath("$.stageHistory[0].toStage").value("SAVED"));
 	}
 
 	@Test
@@ -141,11 +147,20 @@ class ApplicationControllerTest {
 				"initialStage", "APPLIED",
 				"topN", 10
 		);
-		mockMvc.perform(post("/api/applications")
+		MvcResult appliedResult = mockMvc.perform(post("/api/applications")
 						.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(request)))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.application.stage").value("APPLIED"))
-				.andExpect(jsonPath("$.application.topN").value(10));
+				.andExpect(jsonPath("$.application.topN").value(10))
+				.andReturn();
+		long appliedApplicationId = objectMapper.readTree(appliedResult.getResponse().getContentAsString())
+				.path("application").path("id").asLong();
+
+		mockMvc.perform(get("/api/applications/{id}", appliedApplicationId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.stageHistory", hasSize(1)))
+				.andExpect(jsonPath("$.stageHistory[0].fromStage").value(nullValue()))
+				.andExpect(jsonPath("$.stageHistory[0].toStage").value("APPLIED"));
 
 		for (int invalidTopN : List.of(0, 11)) {
 			Map<String, Object> invalid = Map.of(
@@ -309,9 +324,11 @@ class ApplicationControllerTest {
 				.andExpect(jsonPath("$.application.version").value(1));
 		assertThat(stageHistoryRepository.count()).isEqualTo(historyBefore + 1);
 		List<StageHistory> history = stageHistoryRepository.findByApplicationIdOrderByChangedAtAscIdAsc(applicationId);
-		assertThat(history).hasSize(1);
-		assertThat(history.get(0).getFromStage()).isEqualTo(ApplicationStage.SAVED);
-		assertThat(history.get(0).getToStage()).isEqualTo(ApplicationStage.APPLIED);
+		assertThat(history).hasSize(2);
+		assertThat(history.get(0).getFromStage()).isNull();
+		assertThat(history.get(0).getToStage()).isEqualTo(ApplicationStage.SAVED);
+		assertThat(history.get(1).getFromStage()).isEqualTo(ApplicationStage.SAVED);
+		assertThat(history.get(1).getToStage()).isEqualTo(ApplicationStage.APPLIED);
 		assertThat(prepJobs(applicationId)).isEmpty();
 
 		patchStage(applicationId, "APPLIED", 0)
@@ -320,7 +337,7 @@ class ApplicationControllerTest {
 				.andExpect(jsonPath("$.prepJobId").value(nullValue()))
 				.andExpect(jsonPath("$.application.stage").value("APPLIED"))
 				.andExpect(jsonPath("$.application.version").value(1));
-		assertThat(stageHistoryRepository.findByApplicationIdOrderByChangedAtAscIdAsc(applicationId)).hasSize(1);
+		assertThat(stageHistoryRepository.findByApplicationIdOrderByChangedAtAscIdAsc(applicationId)).hasSize(2);
 
 		MvcResult assessmentResult = patchStage(applicationId, "ONLINE_ASSESSMENT", 1)
 				.andExpect(status().isOk())
@@ -342,7 +359,7 @@ class ApplicationControllerTest {
 				.andExpect(jsonPath("$.prepJobId").value(nullValue()))
 				.andExpect(jsonPath("$.application.stage").value("ONLINE_ASSESSMENT"))
 				.andExpect(jsonPath("$.application.version").value(2));
-		assertThat(stageHistoryRepository.findByApplicationIdOrderByChangedAtAscIdAsc(applicationId)).hasSize(2);
+		assertThat(stageHistoryRepository.findByApplicationIdOrderByChangedAtAscIdAsc(applicationId)).hasSize(3);
 		assertThat(prepJobs(applicationId)).hasSize(1);
 
 		patchStage(applicationId, "INTERVIEW_1", 2)

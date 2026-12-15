@@ -155,8 +155,10 @@ class ApplicationJobProducerTest {
 		assertThat(applicationRepository.findById(applicationId).orElseThrow().getStage())
 				.isEqualTo(ApplicationStage.ONLINE_ASSESSMENT);
 		var history = stageHistoryRepository.findByApplicationIdOrderByChangedAtAscIdAsc(applicationId);
-		assertThat(history).hasSize(1);
-		assertThat(history.get(0).getFromStage()).isEqualTo(ApplicationStage.SAVED);
-		assertThat(history.get(0).getToStage()).isEqualTo(ApplicationStage.ONLINE_ASSESSMENT);
+		assertThat(history).hasSize(2);
+		assertThat(history.get(0).getFromStage()).isNull();
+		assertThat(history.get(0).getToStage()).isEqualTo(ApplicationStage.SAVED);
+		assertThat(history.get(1).getFromStage()).isEqualTo(ApplicationStage.SAVED);
+		assertThat(history.get(1).getToStage()).isEqualTo(ApplicationStage.ONLINE_ASSESSMENT);
 	}
 }
