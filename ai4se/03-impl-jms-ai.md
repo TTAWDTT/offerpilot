@@ -1,13 +1,132 @@
-# AI4SE log - Stage 3: Implementation (Member B - JMS, SE4AI, and Observability)
+# AI4SE log - Stage 3: Implementation (Member B - JMS, SE4AI, Job Pool, Observability, and Containers)
 
 - **Owner:** Member B (`feat/jms-ai-ops`)
-- **Owned paths:** `backend/src/main/java/edu/tongji/offerpilot/{resume,jms,ai,observability}/**`, matching tests, `docker/**`, and this log.
-- **Shared baseline commit:** Recorded after scaffold lands on `main`.
+- **Owned paths:** `backend/src/main/java/edu/tongji/offerpilot/{ai,jms,resume,jobpool,observability}/**`, matching tests under `backend/src/test/java/edu/tongji/offerpilot/{ai,jms,resume,jobpool,observability}/**`, `docker/**`, and this log.
+- **Base commit:** `f850f52` (`feat(contracts): add V2 student profile and domestic tech job pool baseline`)
+- **Branch:** `feat/jms-ai-ops`
 
 ## Stage summary
 
-Fill goal, AI steps, produced files, verification outputs, and commit IDs as PRs land from `feat/jms-ai-ops`.
+- **Stage goal:** Implement the asynchronous resume/JD/interview/job-feed pipelines, the SE4AI gateway with deterministic fallback, the domestic job pool, observability, Docker delivery assets, and zero-external-dependency tests, without changing the shared contracts or any path owned by another member.
+- **Steps delegated to AI:**
+  1. Re-read `docs/01-requirements.md`, `docs/02-architecture.md`, `docs/openapi.yaml`, `docs/schema.sql`, `docs/jms-contract.md`, and `AGENTS.md`, then map the requested Member B scope to the owned packages and test directories.
+  2. Propose a development plan covering `ai/`, `jms/`, `resume/`, `jobpool/`, `observability/`, `docker/`, tests, and this AI4SE log, and confirm ambiguous contract points with the team before coding.
+  3. Implement the OpenAI-compatible gateway plus deterministic fallback, resume validation/PDF extraction, job-pool ingestion and ranking, transactional JMS consumers with retry and DLQ handling, artifact/job APIs, the observability summary, and Docker/Prometheus/Grafana configuration.
+  4. Generate unit, Mockito, and Spring/embedded-Artemis integration tests, including boundary, fallback, idempotency, retry, DLQ, ranking, tracking, and metrics checks.
+  5. Validate the work with the backend test suite, the frontend production build, Docker static checks, and repository hygiene scans, then record the results and commit IDs below.
+- **Team outputs:**
+  - `backend/src/main/java/edu/tongji/offerpilot/ai/` - gateway, OpenAI-compatible client, deterministic fallback, resume extraction, JD matching, tailored Markdown assembly, interview preparation, and artifact APIs.
+  - `backend/src/main/java/edu/tongji/offerpilot/jms/` - transacted listener factory, job state machine, four queue consumers, job API, retry/DLQ behavior, and Micrometer job counters.
+  - `backend/src/main/java/edu/tongji/offerpilot/resume/` - text/PDF validation, PDFBox extraction, and asynchronous card creation.
+  - `backend/src/main/java/edu/tongji/offerpilot/jobpool/` - curated China campus catalog, V2EX/RubyChina clients, closed-title filter, deduplicated upsert, recommendations, and one-click tracking.
+  - `backend/src/main/java/edu/tongji/offerpilot/observability/` - runtime summary API.
+  - `backend/src/test/java/edu/tongji/offerpilot/{ai,jms,resume,jobpool}/` - unit, Mockito, and flow integration tests.
+  - `docker/` - multi-stage backend/frontend Dockerfiles, nginx proxy, Compose stack, Prometheus scrape config, Grafana provisioning/dashboard, and `.env.example` placeholders.
+  - `ai4se/03-impl-jms-ai.md` - this log.
 
 ## AI exchanges and team decisions
 
-Append ordered prompt summaries, AI proposals, and what you accepted, revised, or rejected with reasons. Omit credentials and personal data.
+### Exchange 1: Scope confirmation and job-pool inclusion
+
+- **Prompt summary:** Read the Assignment B requirements and the shared contracts, confirm the Member B responsibilities, and explain each package before writing code.
+- **AI output summary:** Mapped the work to `resume/`, `jms/`, `ai/`, `observability/`, `docker/`, and tests, and identified that `jobpool/` was also assigned to Member B by `AGENTS.md` and the architecture document.
+- **Team decision:** **Accepted.** The team confirmed that `jobpool/` is included. We kept the locked shared files untouched and recorded five defaults for contract gaps: historical job-pool linkage derived by exact application snapshot when tracking, rerun `topN` defaulting to 3 without mutating the application, intermediate JMS retries staying `PROCESSING`, zero-score results still selecting cards when the library is non-empty, and honest disclosure of the local Docker/LLM verification limits.
+
+### Exchange 2: Separate LLM extraction from resume fact assembly
+
+- **Prompt summary:** Design the SE4AI gateway so that a live LLM can improve resume parsing, JD analysis, and interview preparation while preserving truthfulness and deterministic tests.
+- **AI output summary:** Proposed a single gateway with strict JSON output, a timeout, validation, explicit `LLM`/`FALLBACK` disclosure, and a deterministic fallback. It also proposed letting the LLM write the final tailored resume prose.
+- **Team decision:** **Revised and accepted.** The team rejected free-form LLM resume prose because it could violate PR-01. The final design lets the LLM extract resume cards and JD requirements and generate validated interview questions, while match scoring, card selection, and Markdown assembly are performed deterministically from stored facts. Every artifact carries the true `aiMode`.
+
+### Exchange 3: Transactional JMS consumer and retry semantics
+
+- **Prompt summary:** Implement reliable consumption of the four JMS queues with idempotency, bounded retries, and DLQ routing, using only the existing dependencies and shared message contracts.
+- **AI output summary:** Proposed transacted JMS listener containers, a `REQUIRES_NEW` attempt/failure recorder, business writes and `COMPLETED` in one transaction, no-op acknowledgement of already completed jobs, and redelivery to `DLQ` after three failed attempts.
+- **Team decision:** **Accepted.** The team preferred an explicit transacted container factory and isolated failure recording over a simplistic listener-level transaction, so attempt counts and sanitized error summaries survive rollback while artifacts remain atomic.
+
+### Exchange 4: Job-pool source mapping and contract-constrained tracking linkage
+
+- **Prompt summary:** Map the domestic job feeds into the shared entity without changing the schema, and expose recommendations and tracking resolution IDs.
+- **AI output summary:** Implemented a built-in curated China campus catalog, best-effort V2EX and RubyChina clients with timeouts and source labels, closed/spam-title filtering, `(workspace_id, source, external_id)` upsert, profile/card-based ranking with a bounded city boost, and tracking into applications plus JD match dispatch.
+- **Team decision:** **Accepted with a documented limitation.** The schema has no job-pool-to-application link column and migrations are locked, so `alreadyTrackedApplicationId` is derived by matching the workspace, title, organization, and description snapshot. The limitation was reported to the team instead of modifying the shared schema.
+
+### Exchange 5: Test failure injection and local verification environment
+
+- **Prompt summary:** Make the retry/DLQ test fail a real consumer job without bypassing schema constraints, and run the full suite locally while keeping tests free of Docker and external network calls.
+- **AI output summary:** The first DLQ test used a nonexistent application id, which violated the `async_jobs.application_id` foreign key before any message was sent. The test was revised to create a valid application and enqueue an out-of-range `topN`, so the consumer fails inside processing and exercises the real retry path. The local sandbox defaulted to JDK 17 and blocked Mockito self-attachment; verification used a temporary JDK 21 and the Byte Buddy agent already on the test classpath, without changing repository configuration.
+- **Team decision:** **Accepted.** The test now verifies three attempts, `FAILED` status, a bounded error summary, and one message in the Artemis `DLQ`. The environment-only verification flags were kept out of the repository and are recorded here for transparency.
+
+### Exchange 6: Delivery assets and PR description
+
+- **Prompt summary:** Add containerization and observability delivery assets, make small focused commits with concise English messages, and open a PR whose description has an English body plus a Chinese copy.
+- **AI output summary:** Added Dockerfiles, nginx reverse proxy, a six-service Compose stack, Prometheus scraping, Grafana provisioning/dashboard, placeholder-only `.env.example`, and static validation results. Prepared six focused feature commits before this log commit.
+- **Team decision:** **Accepted.** No real secrets are committed. Docker was not runnable on the build host, so the team records container execution as a local verification gap; the Compose/YAML/JSON files were parsed statically instead.
+
+## Verification evidence
+
+All verification commands were run from the repository root. The canonical backend command is `./backend/mvnw -f backend/pom.xml test`. On this Windows host the default `java` was JDK 17 and the wrapper download path was blocked by the sandbox, so the local equivalent used:
+
+```text
+JDK: Corretto 21.0.13.1
+Maven: 3.9.9 from the existing Maven Wrapper distribution cache
+mvn -f backend/pom.xml -B -Dmaven.repo.local=<temporary-local-repo> -DargLine=-javaagent:<byte-buddy-agent-1.14.19.jar> test
+```
+
+`-DargLine` was required only because the Windows sandbox blocked Mockito's inline self-attach; no project file was changed for this. The test run result:
+
+```text
+Tests run: 55, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+Included in the 55 tests are the original 4 `ScaffoldSmokeTest` tests and 11 flow integration tests covering resume ingestion, JD matching, empty-library guidance, interview prep, job-pool sync/recommendations/tracking, completed-job redelivery, retry-to-DLQ behavior, job API validation, artifact 404s, and the observability summary/Prometheus endpoint.
+
+Frontend verification:
+
+```text
+npm --prefix frontend ci
+npm --prefix frontend run build
+Result: tsc --noEmit && vite build succeeded (1573 modules transformed, dist generated)
+```
+
+Docker static verification (Docker is absent on this host, so no live `docker compose up` claim is made):
+
+```text
+compose services: artemis, backend, frontend, grafana, postgres, prometheus
+build contexts: two service builds use the repository root context
+required files present: True
+dashboard uid: offerpilot-overview panels: 4
+YAML parsed: docker-compose.yml, prometheus.yml, Grafana datasource/dashboard provisioning
+JSON parsed: docker/grafana/dashboards/offerpilot-overview.json
+```
+
+Hygiene checks:
+
+```text
+git diff --name-only origin/main..HEAD and untracked-file scan:
+  only backend/src/main/java/edu/tongji/offerpilot/{ai,jms,resume,jobpool,observability}/**,
+  backend/src/test/java/edu/tongji/offerpilot/{ai,jms,resume,jobpool}/**,
+  docker/**, and ai4se/03-impl-jms-ai.md are present.
+forbidden-file scan: no .env (except .env.example), target/, node_modules/, dist/, or *.mv.db entries are tracked.
+No credentials, private emails, phone numbers, real resume text, or personal data were added.
+```
+
+## Stage 3 implementation commits
+
+| Commit | Message | Scope |
+| --- | --- | --- |
+| `d2150af` | `feat(ai): add SE4AI gateway, deterministic fallback, and AI artifact APIs` | `ai/**`, AI tests, accepted-job response |
+| `1774e8d` | `feat(resume): add asynchronous resume ingestion endpoints over JMS` | `resume/**`, resume tests |
+| `6ba8caf` | `feat(jobpool): add domestic job feed sync, recommendations, and tracking` | `jobpool/**`, job-pool tests |
+| `f33f16d` | `feat(jms): add transactional consumers, retries, DLQ handling, and job APIs` | `jms/**`, job state tests |
+| `5f9c639` | `feat(observability): add runtime summary endpoint and flow integration tests` | `observability/**`, flow integration test |
+| `48dc00c` | `chore(docker): add containerized stack with Prometheus and Grafana` | `docker/**` |
+
+This AI4SE log is committed separately on the same branch. The final PR description carries an English summary and an equivalent Chinese copy, per the team instruction.
+
+## Residual risks and hand-offs
+
+- Docker images were not built or run on the original build host; a Docker-enabled environment must run `docker compose -f docker/docker-compose.yml --env-file docker/.env up --build` before claiming container verification.
+- A live OpenAI-compatible endpoint was not called with a real key in this environment; the LLM branch is covered by Mockito and the fallback branch by tests. The default `.env` keeps the key blank.
+- The job-pool tracking linkage is derived by snapshot as described above; future multi-user or duplicate-title scenarios would benefit from a schema link column in a contract PR.
+- Stage 4/5 project-wide logs remain owned by Member C; this log and its tests provide the evidence to reference there.
