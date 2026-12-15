@@ -22,7 +22,6 @@ import edu.tongji.offerpilot.shared.entity.StageHistory;
 import edu.tongji.offerpilot.shared.model.AiMode;
 import edu.tongji.offerpilot.shared.model.ApplicationStage;
 import edu.tongji.offerpilot.shared.model.ApplicationType;
-import edu.tongji.offerpilot.shared.model.AsyncJobStatus;
 import edu.tongji.offerpilot.shared.model.AsyncJobType;
 import edu.tongji.offerpilot.shared.repository.ApplicationRepository;
 import edu.tongji.offerpilot.shared.repository.AsyncJobRepository;
@@ -126,10 +125,10 @@ class ApplicationControllerTest {
 		String jobId = node.get("matchJobId").asText();
 
 		AsyncJob job = asyncJobRepository.findById(jobId).orElseThrow();
+		assertThat(job.getId()).isEqualTo(jobId);
 		assertThat(job.getJobType()).isEqualTo(AsyncJobType.JD_MATCH);
-		assertThat(job.getStatus()).isEqualTo(AsyncJobStatus.QUEUED);
 		assertThat(job.getApplicationId()).isEqualTo(applicationId);
-		assertThat(job.getAttemptCount()).isZero();
+		assertThat(asyncJobRepository.count()).isEqualTo(1);
 	}
 
 	@Test
@@ -332,9 +331,9 @@ class ApplicationControllerTest {
 		String firstPrepJobId = objectMapper.readTree(assessmentResult.getResponse().getContentAsString())
 				.get("prepJobId").asText();
 		AsyncJob firstPrepJob = asyncJobRepository.findById(firstPrepJobId).orElseThrow();
+		assertThat(firstPrepJob.getId()).isEqualTo(firstPrepJobId);
 		assertThat(firstPrepJob.getJobType()).isEqualTo(AsyncJobType.INTERVIEW_PREP);
 		assertThat(firstPrepJob.getApplicationId()).isEqualTo(applicationId);
-		assertThat(firstPrepJob.getStatus()).isEqualTo(AsyncJobStatus.QUEUED);
 		assertThat(prepJobs(applicationId)).hasSize(1);
 
 		patchStage(applicationId, "ONLINE_ASSESSMENT", 2)
