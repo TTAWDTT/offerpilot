@@ -18,9 +18,12 @@ import type {
   InterviewNoteResponse,
   InterviewPrepPackResponse,
   InterviewQuestionItem,
+  JobPoolRecommendationResponse,
+  JobPoolSource,
   MatchReportResponse,
   ObservabilitySummaryResponse,
   StageHistoryEntry,
+  StudentProfileResponse,
   UpdateStageResponse,
   WeakTopicMetric
 } from './types';
@@ -45,7 +48,18 @@ const APPLICATION_STAGES: readonly ApplicationStage[] = [
   'REJECTED'
 ];
 
-const ASYNC_JOB_TYPES: readonly AsyncJobType[] = ['RESUME_PARSE', 'JD_MATCH', 'INTERVIEW_PREP'];
+const ASYNC_JOB_TYPES: readonly AsyncJobType[] = [
+  'RESUME_PARSE',
+  'JD_MATCH',
+  'INTERVIEW_PREP',
+  'JOB_FEED_SYNC'
+];
+
+const JOB_POOL_SOURCES: readonly JobPoolSource[] = [
+  'V2EX_LIVE',
+  'RUBYCHINA_LIVE',
+  'CURATED_CHINA_CAMPUS'
+];
 
 const ASYNC_JOB_STATUSES: readonly AsyncJobStatus[] = ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'];
 
@@ -404,4 +418,52 @@ export function parseObservabilitySummary(payload: unknown): ObservabilitySummar
     jobsCompleted: expectNumber(r, 'jobsCompleted', 'ObservabilitySummaryResponse'),
     jobsFailed: expectNumber(r, 'jobsFailed', 'ObservabilitySummaryResponse')
   };
+}
+
+export function parseStudentProfile(payload: unknown): StudentProfileResponse {
+  const r = expectRecord(payload, 'StudentProfileResponse');
+  return {
+    fullName: expectString(r, 'fullName', 'StudentProfileResponse'),
+    university: expectNullableString(r, 'university', 'StudentProfileResponse'),
+    major: expectNullableString(r, 'major', 'StudentProfileResponse'),
+    graduationYear: expectNullableNumber(r, 'graduationYear', 'StudentProfileResponse'),
+    targetCities: expectStringArray(r, 'targetCities', 'StudentProfileResponse'),
+    targetRoles: expectStringArray(r, 'targetRoles', 'StudentProfileResponse'),
+    selfIntroduction: expectString(r, 'selfIntroduction', 'StudentProfileResponse'),
+    coreSkills: expectStringArray(r, 'coreSkills', 'StudentProfileResponse'),
+    links: expectStringArray(r, 'links', 'StudentProfileResponse'),
+    updatedAt: expectString(r, 'updatedAt', 'StudentProfileResponse')
+  };
+}
+
+export function parseJobPoolRecommendation(payload: unknown): JobPoolRecommendationResponse {
+  const r = expectRecord(payload, 'JobPoolRecommendationResponse');
+  return {
+    id: expectNumber(r, 'id', 'JobPoolRecommendationResponse'),
+    source: expectEnum(r, 'source', JOB_POOL_SOURCES, 'JobPoolRecommendationResponse'),
+    title: expectString(r, 'title', 'JobPoolRecommendationResponse'),
+    organization: expectString(r, 'organization', 'JobPoolRecommendationResponse'),
+    city: expectString(r, 'city', 'JobPoolRecommendationResponse'),
+    salaryRange: expectNullableString(r, 'salaryRange', 'JobPoolRecommendationResponse'),
+    applicationType: expectEnum(r, 'applicationType', APPLICATION_TYPES, 'JobPoolRecommendationResponse'),
+    description: expectString(r, 'description', 'JobPoolRecommendationResponse'),
+    skills: expectStringArray(r, 'skills', 'JobPoolRecommendationResponse'),
+    sourceUrl: expectNullableString(r, 'sourceUrl', 'JobPoolRecommendationResponse'),
+    matchScore: expectNumber(r, 'matchScore', 'JobPoolRecommendationResponse'),
+    matchedSkills: expectStringArray(r, 'matchedSkills', 'JobPoolRecommendationResponse'),
+    missingSkills: expectStringArray(r, 'missingSkills', 'JobPoolRecommendationResponse'),
+    cityMatched: expectBoolean(r, 'cityMatched', 'JobPoolRecommendationResponse'),
+    alreadyTrackedApplicationId: expectNullableNumber(
+      r,
+      'alreadyTrackedApplicationId',
+      'JobPoolRecommendationResponse'
+    ),
+    fetchedAt: expectString(r, 'fetchedAt', 'JobPoolRecommendationResponse')
+  };
+}
+
+export function parseJobPoolRecommendationList(
+  payload: unknown
+): readonly JobPoolRecommendationResponse[] {
+  return expectArray(payload, parseJobPoolRecommendation, 'JobPoolRecommendationResponse[]');
 }

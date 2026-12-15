@@ -15,9 +15,13 @@ import type {
   ExperienceCategory,
   InterviewNoteResponse,
   InterviewPrepPackResponse,
+  JobPoolRecommendationResponse,
+  JobPoolSource,
   MatchReportResponse,
   ObservabilitySummaryResponse,
   ResumeTextParseRequest,
+  StudentProfileRequest,
+  StudentProfileResponse,
   UpdateStageRequest,
   UpdateStageResponse
 } from './types';
@@ -37,8 +41,10 @@ import {
   parseInterviewNote,
   parseInterviewNoteList,
   parseInterviewPrepPackList,
+  parseJobPoolRecommendationList,
   parseMatchReport,
   parseObservabilitySummary,
+  parseStudentProfile,
   parseUpdateStageResponse
 } from './parsers';
 
@@ -240,4 +246,59 @@ export async function resetDemoWorkspace(): Promise<DemoOperationResponse> {
 
 export async function getObservabilitySummary(): Promise<ObservabilitySummaryResponse> {
   return requestJson('/api/observability/summary', parseObservabilitySummary);
+}
+
+export async function getStudentProfile(): Promise<StudentProfileResponse> {
+  return requestJson('/api/profile', parseStudentProfile);
+}
+
+export async function updateStudentProfile(
+  payload: StudentProfileRequest
+): Promise<StudentProfileResponse> {
+  return requestJson('/api/profile', parseStudentProfile, jsonInit('PUT', payload));
+}
+
+export async function syncDomesticJobPool(
+  includeLiveFeeds = true
+): Promise<AsyncJobAcceptedResponse> {
+  return requestJson(
+    '/api/job-pool/sync',
+    parseAsyncJobAccepted,
+    jsonInit('POST', { includeLiveFeeds })
+  );
+}
+
+export async function listJobRecommendations(filters?: {
+  readonly city?: string;
+  readonly source?: JobPoolSource | 'ALL';
+  readonly query?: string;
+}): Promise<readonly JobPoolRecommendationResponse[]> {
+  const params = new URLSearchParams();
+  if (filters?.city && filters.city !== 'All') {
+    params.set('city', filters.city);
+  }
+  if (filters?.source && filters.source !== 'ALL') {
+    params.set('source', filters.source);
+  }
+  if (filters?.query && filters.query.trim().length > 0) {
+    params.set('query', filters.query.trim());
+  }
+  const query = params.toString();
+  const path =
+    query.length > 0 ? `/api/job-pool/recommendations?${query}` : '/api/job-pool/recommendations';
+  return requestJson(path, parseJobPoolRecommendationList);
+}
+
+export async function trackJobPoolItem(
+  id: number,
+  options?: { readonly initialStage?: ApplicationStage; readonly topN?: number }
+): Promise<CreateApplicationResponse> {
+  return requestJson(
+    `/api/job-pool/${id}/track`,
+    parseCreateApplicationResponse,
+    jsonInit('POST', {
+      initialStage: options?.initialStage ?? 'SAVED',
+      topN: options?.topN ?? 3
+    })
+  );
 }

@@ -13,10 +13,10 @@ interface AlertBannerProps {
 }
 
 const TONE_CLASSES: Readonly<Record<BannerTone, string>> = {
-  error: 'border-rose-200 bg-rose-50 text-rose-900',
-  warning: 'border-amber-200 bg-amber-50 text-amber-900',
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-  info: 'border-slate-200 bg-slate-100 text-slate-800'
+  error: 'border-[#c96442]/35 bg-[#fbf0eb] text-[#7c3217]',
+  warning: 'border-[#b8743b]/35 bg-[#fbf4ea] text-[#7a4b1f]',
+  success: 'border-[#266341]/30 bg-[#edf6f0] text-[#1f5135]',
+  info: 'border-[rgba(38,33,24,0.14)] bg-[#f0ede5] text-[#454038]'
 };
 
 export function AlertBanner({
@@ -41,7 +41,7 @@ export function AlertBanner({
           )}
           <div>
             {title && <p className="font-semibold">{title}</p>}
-            <p>{message}</p>
+            <p className="leading-relaxed">{message}</p>
             {details && details.length > 0 && (
               <ul className="mt-1 list-disc pl-5 text-xs opacity-90">
                 {details.map((item, idx) => (
@@ -56,7 +56,7 @@ export function AlertBanner({
             <button
               type="button"
               onClick={onAction}
-              className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-slate-900 shadow-sm ring-1 ring-slate-300 hover:bg-slate-50"
+              className="rounded-md bg-[#fcfbf8] px-2.5 py-1 text-xs font-medium text-[#1f1e1a] shadow-sm ring-1 ring-[rgba(38,33,24,0.18)] hover:bg-[#f5f4ef]"
             >
               {actionLabel}
             </button>
