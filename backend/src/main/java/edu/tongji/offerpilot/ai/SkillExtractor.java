@@ -1,6 +1,5 @@
 package edu.tongji.offerpilot.ai;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -10,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Deterministic skill and keyword extraction shared by JD matching and the job pool.
@@ -26,12 +26,16 @@ public final class SkillExtractor {
 			"Actuator", "OpenAPI", "Swagger", "JVM", "Multithreading", "Data Structures", "Algorithms",
 			"Operating Systems", "Computer Networks", "Android", "Kotlin", "Scala", "Spark", "Hadoop", "Flink",
 			"Pandas", "NumPy", "PyTorch", "TensorFlow", "Machine Learning", "Deep Learning", "NLP", "LLM", "AI",
-			"Netty", "Dubbo", "JWT", "OAuth", "WebSocket", "GitHub Actions"
+			"Netty", "Dubbo", "JWT", "OAuth", "WebSocket", "GitHub Actions", "Computer Vision",
+			"Reinforcement Learning", "Data Mining", "Data Analysis", "Distributed Systems", "Concurrent Programming",
+			"Embedded Systems", "Signal Processing", "Digital Circuits", "Analog Circuits", "Circuit Design"
 	);
 
 	private static final Map<String, String> ALIAS_TO_CANONICAL = new LinkedHashMap<>();
 
-	private static final List<SkillPattern> SKILL_PATTERNS;
+	private static final Pattern SKILL_PATTERN;
+	private static final Pattern KEYWORD = Pattern.compile("[a-z][a-z0-9]{1,}");
+	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
 	private static final Set<String> STOPWORDS = Set.of(
 			"the", "and", "for", "with", "that", "this", "are", "you", "your", "our", "will", "have", "has",
@@ -76,12 +80,36 @@ public final class SkillExtractor {
 		aliases.put("ml", "Machine Learning");
 		ALIAS_TO_CANONICAL.putAll(aliases);
 
-		List<SkillPattern> patterns = new ArrayList<>();
-		for (Map.Entry<String, String> entry : ALIAS_TO_CANONICAL.entrySet()) {
-			patterns.add(new SkillPattern(entry.getKey(), entry.getValue(), compilePattern(entry.getKey())));
-		}
-		patterns.sort(Comparator.comparingInt((SkillPattern pattern) -> pattern.alias().length()).reversed());
-		SKILL_PATTERNS = List.copyOf(patterns);
+		Map<String, String> chinese = Map.ofEntries(
+				Map.entry("机器学习", "Machine Learning"),
+				Map.entry("深度学习", "Deep Learning"),
+				Map.entry("操作系统", "Operating Systems"),
+				Map.entry("数据结构", "Data Structures"),
+				Map.entry("计算机网络", "Computer Networks"),
+				Map.entry("微服务", "Microservices"),
+				Map.entry("大语言模型", "LLM"),
+				Map.entry("大型语言模型", "LLM"),
+				Map.entry("自然语言处理", "NLP"),
+				Map.entry("人工智能", "AI"),
+				Map.entry("算法", "Algorithms"),
+				Map.entry("多线程", "Multithreading"),
+				Map.entry("并发编程", "Concurrent Programming"),
+				Map.entry("分布式系统", "Distributed Systems"),
+				Map.entry("计算机视觉", "Computer Vision"),
+				Map.entry("强化学习", "Reinforcement Learning"),
+				Map.entry("数据挖掘", "Data Mining"),
+				Map.entry("数据分析", "Data Analysis"),
+				Map.entry("嵌入式系统", "Embedded Systems"),
+				Map.entry("信号处理", "Signal Processing"),
+				Map.entry("数字电路", "Digital Circuits"),
+				Map.entry("模拟电路", "Analog Circuits"),
+				Map.entry("电路设计", "Circuit Design"),
+				Map.entry("安卓", "Android")
+		);
+		// Chinese phrases can directly adjoin Latin tags, e.g. Java微服务.
+		SKILL_PATTERN = Pattern.compile("(?<![a-z0-9])(?=[a-z])(?:" + alternatives(ALIAS_TO_CANONICAL)
+				+ ")(?![a-z0-9])|" + alternatives(chinese));
+		ALIAS_TO_CANONICAL.putAll(chinese);
 	}
 
 	private SkillExtractor() {
@@ -91,27 +119,10 @@ public final class SkillExtractor {
 		if (text == null || text.isBlank()) {
 			return List.of();
 		}
-		String normalized = normalizeWhitespace(text.toLowerCase(Locale.ROOT));
-		boolean[] occupied = new boolean[normalized.length()];
-		List<SkillMatch> matches = new ArrayList<>();
-		for (SkillPattern skillPattern : SKILL_PATTERNS) {
-			Matcher matcher = skillPattern.pattern().matcher(normalized);
-			while (matcher.find()) {
-				int start = matcher.start();
-				int end = matcher.end();
-				if (!isFree(occupied, start, end)) {
-					continue;
-				}
-				for (int i = start; i < end; i++) {
-					occupied[i] = true;
-				}
-				matches.add(new SkillMatch(start, skillPattern.canonical()));
-			}
-		}
-		matches.sort(Comparator.comparingInt(SkillMatch::position));
+		Matcher matcher = SKILL_PATTERN.matcher(normalizeWhitespace(text.toLowerCase(Locale.ROOT)));
 		LinkedHashSet<String> result = new LinkedHashSet<>();
-		for (SkillMatch match : matches) {
-			result.add(match.canonical());
+		while (matcher.find()) {
+			result.add(ALIAS_TO_CANONICAL.get(matcher.group()));
 		}
 		return List.copyOf(result);
 	}
@@ -121,8 +132,8 @@ public final class SkillExtractor {
 			return List.of();
 		}
 		String normalized = normalizeWhitespace(text.toLowerCase(Locale.ROOT));
-		String withoutSkills = removeSkillAliases(normalized);
-		Matcher matcher = Pattern.compile("[a-z][a-z0-9]{1,}").matcher(withoutSkills);
+		String withoutSkills = SKILL_PATTERN.matcher(normalized).replaceAll(" ");
+		Matcher matcher = KEYWORD.matcher(withoutSkills);
 		LinkedHashSet<String> result = new LinkedHashSet<>();
 		while (matcher.find()) {
 			String token = matcher.group();
@@ -172,54 +183,13 @@ public final class SkillExtractor {
 	}
 
 	private static String normalizeWhitespace(String value) {
-		return value.trim().replaceAll("\\s+", " ");
+		return WHITESPACE.matcher(value.trim()).replaceAll(" ");
 	}
 
-	private static String removeSkillAliases(String normalizedText) {
-		boolean[] occupied = new boolean[normalizedText.length()];
-		for (SkillPattern skillPattern : SKILL_PATTERNS) {
-			Matcher matcher = skillPattern.pattern().matcher(normalizedText);
-			while (matcher.find()) {
-				int start = matcher.start();
-				int end = matcher.end();
-				if (isFree(occupied, start, end)) {
-					for (int i = start; i < end; i++) {
-						occupied[i] = true;
-					}
-				}
-			}
-		}
-		StringBuilder builder = new StringBuilder(normalizedText.length());
-		for (int i = 0; i < normalizedText.length(); i++) {
-			builder.append(occupied[i] ? ' ' : normalizedText.charAt(i));
-		}
-		return builder.toString();
-	}
-
-	private static boolean isFree(boolean[] occupied, int start, int end) {
-		for (int i = start; i < end; i++) {
-			if (occupied[i]) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private static Pattern compilePattern(String alias) {
-		String[] parts = alias.split(" ");
-		StringBuilder body = new StringBuilder();
-		for (int i = 0; i < parts.length; i++) {
-			if (i > 0) {
-				body.append("\\s+");
-			}
-			body.append(Pattern.quote(parts[i]));
-		}
-		return Pattern.compile("(?<![a-z0-9])" + body + "(?![a-z0-9])");
-	}
-
-	private record SkillPattern(String alias, String canonical, Pattern pattern) {
-	}
-
-	private record SkillMatch(int position, String canonical) {
+	private static String alternatives(Map<String, String> aliases) {
+		return aliases.keySet().stream()
+				.sorted(Comparator.comparingInt(String::length).reversed())
+				.map(Pattern::quote)
+				.collect(Collectors.joining("|"));
 	}
 }
