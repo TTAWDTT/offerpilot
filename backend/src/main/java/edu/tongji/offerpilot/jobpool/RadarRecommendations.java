@@ -12,7 +12,6 @@ import edu.tongji.offerpilot.shared.error.ResourceNotFoundException;
 import edu.tongji.offerpilot.shared.error.VersionConflictException;
 import edu.tongji.offerpilot.shared.model.ApplicationStage;
 import edu.tongji.offerpilot.shared.model.ApplicationType;
-import edu.tongji.offerpilot.shared.repository.ApplicationRepository;
 import edu.tongji.offerpilot.shared.repository.ExperienceCardRepository;
 import edu.tongji.offerpilot.shared.repository.StudentProfileRepository;
 import edu.tongji.offerpilot.shared.util.JsonCodec;
@@ -28,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,18 +44,18 @@ class RadarRecommendations {
 	private final RadarRefresh refresh;
 	private final StudentProfileRepository profiles;
 	private final ExperienceCardRepository experiences;
-	private final ApplicationRepository applications;
+	private final JdbcTemplate database;
 	private final ApplicationService tracker;
 	private final JsonCodec json;
 
 	RadarRecommendations(RadarCatalog catalog, RadarRefresh refresh, StudentProfileRepository profiles,
-			ExperienceCardRepository experiences, ApplicationRepository applications, ApplicationService tracker,
+			ExperienceCardRepository experiences, JdbcTemplate database, ApplicationService tracker,
 			JsonCodec json) {
 		this.catalog = catalog;
 		this.refresh = refresh;
 		this.profiles = profiles;
 		this.experiences = experiences;
-		this.applications = applications;
+		this.database = database;
 		this.tracker = tracker;
 		this.json = json;
 	}
@@ -79,7 +79,7 @@ class RadarRecommendations {
 		int start = (page - 1) * PAGE_SIZE;
 		var tracked = tracked();
 		var items = results.subList(start, Math.min(start + PAGE_SIZE, results.size())).stream()
-				.map(rank -> rank.row(profile, tracked.get(fields(rank.posting())))).toList();
+				.map(rank -> rank.row(profile, tracked.get(rank.posting().id()))).toList();
 		return new Page(items, results.size(), page, PAGE_SIZE, snapshot.generation(), snapshot.asOf(),
 				snapshot.categories(), snapshot.cities(), snapshot.degrees(), snapshot.years(),
 				refresh.syncing(), refresh.error(), refresh.checkedAt());
@@ -91,12 +91,15 @@ class RadarRecommendations {
 		if (job == null || expired(job.posting(), LocalDate.now(CHINA))) {
 			throw new ResourceNotFoundException("This posting is no longer available.");
 		}
-		var fields = fields(job.posting());
-		if (tracked().containsKey(fields)) {
+		var p = job.posting();
+		if (tracked().containsKey(p.id())) {
 			throw new VersionConflictException("This posting is already on the board.");
 		}
-		return tracker.create(new CreateApplicationRequest(job.posting().applicationType(), fields.title(),
-				fields.organization(), fields.description(), ApplicationStage.SAVED, 3));
+		var created = tracker.create(new CreateApplicationRequest(p.applicationType(), TextUtil.truncate(p.title(), 120),
+				TextUtil.truncate(p.organization(), 120), TextUtil.truncate(p.description(), 20000), ApplicationStage.SAVED, 3));
+		database.update("INSERT INTO radar_tracking (workspace_id, external_id, application_id) VALUES (?, ?, ?)",
+				WORKSPACE, p.id(), created.application().id());
+		return created;
 	}
 
 	List<RadarCatalog.CalendarEntry> calendar() {
@@ -122,18 +125,11 @@ class RadarRecommendations {
 		return new Profile(skills, cities, roles);
 	}
 
-	private Map<JobPoolApplicationFields, Long> tracked() {
-		var result = new HashMap<JobPoolApplicationFields, Long>();
-		for (var app : applications.findByWorkspaceIdOrderByUpdatedAtDescIdDesc(WORKSPACE)) {
-			result.putIfAbsent(new JobPoolApplicationFields(app.getTargetTitle(), app.getOrganization(),
-					app.getDescription()), app.getId());
-		}
+	private Map<String, Long> tracked() {
+		var result = new HashMap<String, Long>();
+		database.query("SELECT external_id, application_id FROM radar_tracking WHERE workspace_id = ?",
+				rs -> { result.put(rs.getString(1), rs.getLong(2)); }, WORKSPACE);
 		return result;
-	}
-
-	private static JobPoolApplicationFields fields(Posting p) {
-		return new JobPoolApplicationFields(TextUtil.truncate(p.title(), 120).strip(),
-				TextUtil.truncate(p.organization(), 120).strip(), TextUtil.truncate(p.description(), 20000).strip());
 	}
 
 	private static boolean expired(Posting p, LocalDate today) {
