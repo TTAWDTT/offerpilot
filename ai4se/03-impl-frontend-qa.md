@@ -97,3 +97,9 @@ A narrow-window check found that the city selection highlight could retain its d
 - `npm --prefix frontend run build` passed TypeScript and production bundling. The hero image is 249.54 kB. Vite still reports a chunk-size warning for the 948.75 kB entry (269.10 kB gzip).
 - Browser checks on the production build covered all four pages at 320, 360, 390, 768, 1024, 1280 and 1440 px without document overflow or script errors. At 360 and 1280 px the filter, draft, profile, stage, rematch, Markdown, import validation and cancellation checks passed using temporary API fixtures outside the product. A fresh load of the local preview confirmed the new layout in the review panel.
 - `git diff --check` passed. No backend, shared schema, build configuration or dependency changes were needed.
+
+### Exchange 10. Chinese and Latin typography
+
+Following `cfba3e1`, the reviewer requested STZhongsong for Chinese and Times New Roman for English. The shared font stack now selects Times New Roman for Latin text and digits, then STZhongsong for Chinese. The brand and technical values inherit it. Devices without STZhongsong use the available Song typefaces or the default serif. The local review server loaded the privately installed face for verification. No font file was bundled or committed.
+
+`npm --prefix frontend run build` and `git diff --check` passed. Chromium reported STZhongsong for all five Chinese characters in the page heading and Times New Roman for the wordmark. The job description used both faces. The four review pages fit the same seven viewport widths from 320 to 1440 px.

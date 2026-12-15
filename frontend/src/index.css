@@ -4,7 +4,7 @@
 
 @layer base {
   html {
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-family: "Times New Roman", "STZhongsong", "华文中宋", "Songti SC", "STSong", SimSun, serif;
   }
 
   main, [role="dialog"] {
@@ -25,7 +25,6 @@
 }
 
 .brand {
-  font-family: "Avenir Next", -apple-system, sans-serif;
   font-weight: 700;
   letter-spacing: -.04em;
   font-size: 21px;

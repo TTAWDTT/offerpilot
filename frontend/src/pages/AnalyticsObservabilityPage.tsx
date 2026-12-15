@@ -250,7 +250,7 @@ function SystemActivity({ observability, jobs }: Pick<AnalyticsSnapshot, 'observ
               ].map(([label, value]) => (
                 <div key={label} className="flex flex-wrap items-baseline gap-2">
                   <dt className="text-default-500">{label}</dt>
-                  <dd className="font-mono [overflow-wrap:anywhere]">{value}</dd>
+                  <dd className="[overflow-wrap:anywhere]">{value}</dd>
                 </div>
               ))}
               <div className="flex items-center gap-2">
@@ -296,7 +296,7 @@ function SystemActivity({ observability, jobs }: Pick<AnalyticsSnapshot, 'observ
                   </Chip>
                   {job.aiMode && <AiModeBadge mode={job.aiMode} />}
                   <div className="flex w-full flex-wrap gap-x-4 gap-y-1 text-tiny text-default-600 sm:ml-auto sm:w-auto">
-                    <span className="font-mono">#{job.jobId.slice(0, 8)}</span>
+                    <span>#{job.jobId.slice(0, 8)}</span>
                     <span>尝试 {job.attemptCount} 次</span>
                     <time dateTime={job.updatedAt}>{formatTimestamp(job.updatedAt)}</time>
                   </div>
