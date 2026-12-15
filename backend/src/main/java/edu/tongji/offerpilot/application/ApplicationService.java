@@ -95,13 +95,14 @@ public class ApplicationService {
 		}
 
 		ApplicationRecord application = findOrThrow(id);
+		// FR-04: re-submitting the current stage is idempotent even when the client
+		// still carries an older version, because no state would be overwritten.
+		if (application.getStage() == request.stage()) {
+			return new UpdateStageResponse(mapper.toSummary(application), true, null);
+		}
 		if (!request.version().equals(application.getVersion())) {
 			throw new VersionConflictException(
 					"Application version " + request.version() + " does not match current version " + application.getVersion());
-		}
-
-		if (application.getStage() == request.stage()) {
-			return new UpdateStageResponse(mapper.toSummary(application), true, null);
 		}
 
 		ApplicationStage previousStage = application.getStage();

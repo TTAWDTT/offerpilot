@@ -315,6 +315,14 @@ class ApplicationControllerTest {
 		assertThat(history.get(0).getToStage()).isEqualTo(ApplicationStage.APPLIED);
 		assertThat(prepJobs(applicationId)).isEmpty();
 
+		patchStage(applicationId, "APPLIED", 0)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.idempotent").value(true))
+				.andExpect(jsonPath("$.prepJobId").value(nullValue()))
+				.andExpect(jsonPath("$.application.stage").value("APPLIED"))
+				.andExpect(jsonPath("$.application.version").value(1));
+		assertThat(stageHistoryRepository.findByApplicationIdOrderByChangedAtAscIdAsc(applicationId)).hasSize(1);
+
 		MvcResult assessmentResult = patchStage(applicationId, "ONLINE_ASSESSMENT", 1)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.idempotent").value(false))
