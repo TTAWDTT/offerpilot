@@ -61,10 +61,12 @@ public class AnalyticsService {
 		List<Long> applicationIds = applications.stream().map(ApplicationRecord::getId).toList();
 
 		Map<Long, EnumSet<ApplicationStage>> reachedByApplication = new java.util.HashMap<>();
+		Map<Long, List<ApplicationStage>> visitedByApplication = new java.util.HashMap<>();
 		for (ApplicationRecord application : applications) {
 			current.merge(application.getStage(), 1, Integer::sum);
 			EnumSet<ApplicationStage> stagesReached = EnumSet.of(application.getStage());
 			reachedByApplication.put(application.getId(), stagesReached);
+			visitedByApplication.put(application.getId(), new ArrayList<>());
 		}
 
 		if (!applicationIds.isEmpty()) {
@@ -75,12 +77,22 @@ public class AnalyticsService {
 				if (stagesReached == null) {
 					continue;
 				}
+				List<ApplicationStage> visited = visitedByApplication.get(entry.getApplicationId());
 				if (entry.getFromStage() != null) {
 					stagesReached.add(entry.getFromStage());
+					visited.add(entry.getFromStage());
 				}
 				if (entry.getToStage() != null) {
 					stagesReached.add(entry.getToStage());
+					visited.add(entry.getToStage());
 				}
+			}
+		}
+
+		for (ApplicationRecord application : applications) {
+			List<ApplicationStage> visited = visitedByApplication.get(application.getId());
+			if (visited.isEmpty() || visited.get(visited.size() - 1) != application.getStage()) {
+				visited.add(application.getStage());
 			}
 		}
 
@@ -97,9 +109,12 @@ public class AnalyticsService {
 			ApplicationStage stage = allStages[i];
 			int reachedCount = reached.get(stage);
 			int denominator = i == 0 ? totalApplications : reached.get(allStages[i - 1]);
+			int numerator = i == 0
+					? reachedCount
+					: countApplicationsAdvancingFrom(visitedByApplication, allStages[i - 1], stage);
 			double conversionRate = denominator == 0
 					? 0.0
-					: roundToOneDecimal(reachedCount * 100.0 / denominator);
+					: roundToOneDecimal(numerator * 100.0 / denominator);
 			stages.add(new FunnelStageMetric(
 					stage,
 					reachedCount,
@@ -114,6 +129,22 @@ public class AnalyticsService {
 				stages,
 				topWeakTopics(applicationIds)
 		);
+	}
+
+	private int countApplicationsAdvancingFrom(
+			Map<Long, List<ApplicationStage>> visitedByApplication,
+			ApplicationStage previousStage,
+			ApplicationStage nextStage
+	) {
+		int count = 0;
+		for (List<ApplicationStage> visited : visitedByApplication.values()) {
+			int firstPrevious = visited.indexOf(previousStage);
+			int lastNext = visited.lastIndexOf(nextStage);
+			if (firstPrevious >= 0 && lastNext > firstPrevious) {
+				count++;
+			}
+		}
+		return count;
 	}
 
 	private double averageLatestMatchScore(List<Long> applicationIds) {
