@@ -3,6 +3,8 @@ import { getAsyncJob } from '../api/client';
 import type { AsyncJobResponse, AsyncJobType } from '../api/types';
 
 export interface TrackedJob {
+  readonly targetId?: number;
+  readonly onComplete?: (job: AsyncJobResponse) => void;
   readonly jobId: string;
   readonly jobType: AsyncJobType;
   readonly label: string;
@@ -12,18 +14,24 @@ export interface TrackedJob {
   readonly errorSummary: string | null;
 }
 
-export type TrackJob = (jobId: string, jobType: AsyncJobType, label: string) => void;
+export type TrackJob = (
+  jobId: string, jobType: AsyncJobType, label: string,
+  options?: Pick<TrackedJob, 'targetId' | 'onComplete'>
+) => void;
 
 const POLL_INTERVAL_MS = 1200;
 
 export function useJobPoller(onCompleted: () => void) {
   const [trackedJobs, setTrackedJobs] = useState<readonly TrackedJob[]>([]);
 
-  const trackJob = useCallback<TrackJob>((jobId, jobType, label) => {
+  const trackJob = useCallback<TrackJob>((jobId, jobType, label, options) => {
     const job: TrackedJob = {
+      ...options,
       jobId, jobType, label, status: 'QUEUED', aiMode: null, createdCount: null, errorSummary: null
     };
-    setTrackedJobs((prev) => [job, ...prev.filter((item) => item.jobId !== jobId)]);
+    setTrackedJobs((prev) => [job, ...prev.filter((item) =>
+      item.jobId !== jobId && !(job.targetId && job.targetId === item.targetId && item.status === 'FAILED')
+    )]);
   }, []);
 
   const dismissJob = useCallback((jobId: string) => {
@@ -46,8 +54,10 @@ export function useJobPoller(onCompleted: () => void) {
         const result = results.get(job.jobId);
         return result ? { ...job, ...result } : job;
       }));
-      if (updates.some((item) => item.status === 'fulfilled' && item.value.status === 'COMPLETED')) {
-        onCompleted();
+      if ([...results.values()].some(result => result.status === 'COMPLETED')) onCompleted();
+      for (const job of pending) {
+        const result = results.get(job.jobId);
+        if (result?.status === 'COMPLETED') job.onComplete?.(result);
       }
     }, POLL_INTERVAL_MS);
 

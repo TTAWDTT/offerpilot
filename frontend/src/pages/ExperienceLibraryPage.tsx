@@ -1,65 +1,18 @@
 import { useState } from 'react';
-import {
-  Button,
-  Card,
-  CardBody,
-  Chip,
-  Drawer,
-  DrawerBody,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  Input,
-  Select,
-  SelectItem,
-  Spinner,
-  Tab,
-  Tabs,
-  Textarea
-} from '@heroui/react';
+import { Button, Card, CardBody, Chip, Input, Spinner, Tab, Tabs } from '@heroui/react';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import {
-  ApiClientError,
-  createExperience,
-  deleteExperience,
-  updateExperience
-} from '../api/client';
+import { deleteExperience } from '../api/client';
 import type { ExperienceCardResponse, ExperienceCategory } from '../api/types';
-import { EmptyState } from '../components/EmptyState';
 import { AlertBanner } from '../components/AlertBanner';
-import {
-  ALL_EXPERIENCE_CATEGORIES,
-  CATEGORY_LABELS,
-  parseLineList,
-  parseTagList,
-  validateExperienceInput
-} from '../lib/validation';
+import { EmptyState } from '../components/EmptyState';
+import { ExperienceEditor } from '../components/ExperienceEditor';
+import { ALL_EXPERIENCE_CATEGORIES, CATEGORY_LABELS } from '../lib/validation';
 
 interface ExperienceLibraryPageProps {
   readonly experiences: readonly ExperienceCardResponse[] | null | undefined;
   readonly onOpenResumeImport: () => void;
   readonly onDataChanged: () => void;
 }
-
-interface CardFormState {
-  readonly category: ExperienceCategory;
-  readonly title: string;
-  readonly organization: string;
-  readonly timeframe: string;
-  readonly summary: string;
-  readonly highlightsText: string;
-  readonly skillsText: string;
-}
-
-const EMPTY_FORM: CardFormState = {
-  category: 'PROJECT',
-  title: '',
-  organization: '',
-  timeframe: '',
-  summary: '',
-  highlightsText: '',
-  skillsText: ''
-};
 
 export function ExperienceLibraryPage({
   experiences,
@@ -71,79 +24,13 @@ export function ExperienceLibraryPage({
   const [categoryFilter, setCategoryFilter] = useState<ExperienceCategory | 'ALL'>('ALL');
   const [skillFilter, setSkillFilter] = useState<string>('');
 
-  const [modalOpen, setModalOpen] = useState<boolean>(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState<CardFormState>(EMPTY_FORM);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState<boolean>(false);
+  const [editor, setEditor] = useState<{ card?: ExperienceCardResponse } | null>(null);
 
   const skill = skillFilter.trim().toLowerCase();
   const cards = experiences?.filter((item) =>
     (categoryFilter === 'ALL' || item.category === categoryFilter) &&
     (!skill || item.skills.some((tag) => tag.toLowerCase().includes(skill)))
   );
-
-  const openCreateForm = () => {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-    setFormError(null);
-    setModalOpen(true);
-  };
-
-  const openEditForm = (card: ExperienceCardResponse) => {
-    setEditingId(card.id);
-    setForm({
-      category: card.category,
-      title: card.title,
-      organization: card.organization ?? '',
-      timeframe: card.timeframe ?? '',
-      summary: card.summary,
-      highlightsText: card.highlights.join('\n'),
-      skillsText: card.skills.join('，')
-    });
-    setFormError(null);
-    setModalOpen(true);
-  };
-
-  const handleSaveCard = async () => {
-    const validationError = validateExperienceInput(form);
-    if (validationError) {
-      setFormError(validationError);
-      return;
-    }
-
-    setSaving(true);
-    setFormError(null);
-    const payload = {
-      category: form.category,
-      title: form.title.trim(),
-      organization: form.organization.trim() || null,
-      timeframe: form.timeframe.trim() || null,
-      summary: form.summary.trim(),
-      highlights: parseLineList(form.highlightsText, 10, 300),
-      skills: parseTagList(form.skillsText, 30, 40)
-    };
-
-    try {
-      if (editingId === null) {
-        await createExperience(payload);
-      } else {
-        await updateExperience(editingId, payload);
-      }
-      setModalOpen(false);
-      setEditingId(null);
-      setForm(EMPTY_FORM);
-      onDataChanged();
-    } catch (err) {
-      if (err instanceof ApiClientError && err.apiError && err.apiError.details.length > 0) {
-        setFormError(`${err.message}：${err.apiError.details.join('；')}`);
-      } else {
-        setFormError(err instanceof Error ? err.message : '保存经历卡片失败。');
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleDeleteCard = async (card: ExperienceCardResponse) => {
     if (!window.confirm(`确认删除经历「${card.title}」？`)) return;
@@ -162,7 +49,7 @@ export function ExperienceLibraryPage({
         <Button
           color="primary"
           startContent={<Plus size={17} />}
-          onPress={openCreateForm}
+          onPress={() => setEditor({})}
         >
           添加经历
         </Button>
@@ -221,7 +108,7 @@ export function ExperienceLibraryPage({
                   </div>
                   <div className="-mr-1.5 flex shrink-0 text-default-500">
                     <Button isIconOnly size="sm" variant="light" aria-label={`编辑 ${card.title}`}
-                      color="primary" onPress={() => openEditForm(card)}>
+                      color="primary" onPress={() => setEditor({ card })}>
                       <Pencil size={15} />
                     </Button>
                     <Button isIconOnly size="sm" variant="light" aria-label={`删除 ${card.title}`}
@@ -254,113 +141,16 @@ export function ExperienceLibraryPage({
         </div>
       )}
 
-      <Drawer
-        isOpen={modalOpen}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) {
-            setModalOpen(false);
-          }
-        }}
-        placement="right"
-        size="lg"
-      >
-        <DrawerContent>
-          {(closeModal) => (
-            <>
-              <DrawerHeader className="flex flex-col gap-1 border-b border-default-200">
-                {editingId === null ? '添加经历' : '编辑经历'}
-              </DrawerHeader>
-              <DrawerBody className="gap-4 py-5">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Select
-                    label="类别"
-                    labelPlacement="outside"
-                    selectedKeys={[form.category]}
-                    onSelectionChange={(keys) => {
-                      if (keys === 'all') {
-                        return;
-                      }
-                      const first = Array.from(keys)[0];
-                      const next = ALL_EXPERIENCE_CATEGORIES.find((c) => c === String(first));
-                      if (next) {
-                        setForm({ ...form, category: next });
-                      }
-                    }}
-                  >
-                    {ALL_EXPERIENCE_CATEGORIES.map((category) => (
-                      <SelectItem key={category}>{CATEGORY_LABELS[category]}</SelectItem>
-                    ))}
-                  </Select>
-
-                  <Input
-                    isRequired
-                    label="标题"
-                    labelPlacement="outside"
-                    placeholder="分布式订单与消息队列系统"
-                    value={form.title}
-                    onValueChange={(value) => setForm({ ...form, title: value })}
-                  />
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Input
-                    label="机构 / 学校"
-                    labelPlacement="outside"
-                    placeholder="同济大学 / 公司名称"
-                    value={form.organization}
-                    onValueChange={(value) => setForm({ ...form, organization: value })}
-                  />
-                  <Input
-                    label="时间段"
-                    labelPlacement="outside"
-                    placeholder="2026.09 - 2026.12"
-                    value={form.timeframe}
-                    onValueChange={(value) => setForm({ ...form, timeframe: value })}
-                  />
-                </div>
-
-                <Textarea
-                  isRequired
-                  label="简介"
-                  labelPlacement="outside"
-                  minRows={3}
-                  placeholder="简述负责模块、技术方案与量化结果..."
-                  value={form.summary}
-                  onValueChange={(value) => setForm({ ...form, summary: value })}
-                />
-
-                <Textarea
-                  label="核心亮点"
-                  labelPlacement="outside"
-                  minRows={3}
-                  description="每行一条，最多 10 条"
-                  placeholder="通过联合索引优化将 P95 查询延迟降低 40%"
-                  value={form.highlightsText}
-                  onValueChange={(value) => setForm({ ...form, highlightsText: value })}
-                />
-
-                <Input
-                  label="技能标签"
-                  labelPlacement="outside"
-                  description="逗号分隔，最多 30 个"
-                  placeholder="Java 21，Spring Boot，PostgreSQL，JMS，Docker"
-                  value={form.skillsText}
-                  onValueChange={(value) => setForm({ ...form, skillsText: value })}
-                />
-              </DrawerBody>
-              <DrawerFooter className="flex-wrap border-t border-default-200">
-                {formError && <AlertBanner tone="error" message={formError} />}
-                <Button variant="flat" onPress={closeModal}>
-                  取消
-                </Button>
-                <Button color="primary" isLoading={saving} onPress={() => void handleSaveCard()}>
-                  {editingId === null ? '保存经历' : '保存修改'}
-                </Button>
-              </DrawerFooter>
-            </>
-          )}
-        </DrawerContent>
-      </Drawer>
+      {editor && (
+        <ExperienceEditor
+          card={editor.card}
+          onClose={() => setEditor(null)}
+          onSaved={() => {
+            setEditor(null);
+            onDataChanged();
+          }}
+        />
+      )}
     </div>
   );
 }

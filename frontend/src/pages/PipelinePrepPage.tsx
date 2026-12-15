@@ -364,7 +364,7 @@ function ApplicationDetails({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button size="sm" variant="flat" color="primary" endContent={<ArrowUpRight size={15} />} onPress={onOpenInMatch}>
-            查看定制简历
+            {detail?.latestMatchReport?.selectedCardIds.length ? '查看定制简历' : '查看匹配报告'}
           </Button>
           <Button
             isIconOnly

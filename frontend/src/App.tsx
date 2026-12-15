@@ -198,7 +198,9 @@ export default function App() {
           <JdMatchPage
             active={activeTab === 'match'}
             applications={applications ?? []}
-            experiences={experiences ?? []}
+            experiences={experiences}
+            pendingJob={trackedJobs.find(job => job.targetId === jobView.applicationId &&
+              (job.status === 'QUEUED' || job.status === 'PROCESSING'))?.jobType}
             refreshToken={refreshToken}
             view={jobView}
             syncPending={trackedJobs.some((job) => job.jobType === 'JOB_FEED_SYNC' &&

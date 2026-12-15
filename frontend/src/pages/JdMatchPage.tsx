@@ -20,7 +20,6 @@ import {
   Progress,
   Select,
   SelectItem,
-  Skeleton,
   Spinner,
   Tab,
   Tabs,
@@ -41,6 +40,7 @@ import {
   Search,
   Star,
   SlidersHorizontal,
+  Upload,
   X
 } from 'lucide-react';
 import {
@@ -55,6 +55,7 @@ import type {
   ApplicationStage,
   ApplicationSummaryResponse,
   ApplicationType,
+  AsyncJobType,
   ExperienceCardResponse,
   MatchReportResponse
 } from '../api/types';
@@ -64,6 +65,8 @@ import { RecruitmentCalendar } from '../components/RecruitmentCalendar';
 import { RadarControls } from '../components/RadarControls';
 import { EmptyState } from '../components/EmptyState';
 import { AiModeBadge } from '../components/AiModeBadge';
+import { ExperienceEditor } from '../components/ExperienceEditor';
+import { ResumeImportModal } from '../components/ResumeImportModal';
 import { reveal } from '../lib/motion';
 import { useApplicationData } from '../hooks/useApplicationData';
 import type { TrackJob } from '../hooks/useJobPoller';
@@ -98,7 +101,8 @@ export interface JobView {
 interface JdMatchPageProps {
   readonly active: boolean;
   readonly applications: readonly ApplicationSummaryResponse[];
-  readonly experiences: readonly ExperienceCardResponse[];
+  readonly experiences: readonly ExperienceCardResponse[] | null | undefined;
+  readonly pendingJob?: AsyncJobType;
   readonly refreshToken: number;
   readonly view: JobView;
   readonly onViewChange: (view: JobView) => void;
@@ -113,6 +117,7 @@ export function JdMatchPage({
   active,
   applications,
   experiences,
+  pendingJob,
   refreshToken,
   view,
   onViewChange,
@@ -170,7 +175,7 @@ export function JdMatchPage({
     : '同步岗位';
   const personalized = selectedJob && isCatalogJob(selectedJob)
     ? selectedJob.personalized
-    : experiences.length > 0 || recommendations.some((job) => job.matchScore > 0);
+    : Boolean(experiences?.length) || recommendations.some((job) => job.matchScore > 0);
 
   useLayoutEffect(() => {
     setPoolId(null);
@@ -261,7 +266,8 @@ export function JdMatchPage({
       onTrackJob(
         created.matchJobId,
         'JD_MATCH',
-        `${created.application.organization} · 生成定制简历`
+        `${created.application.organization} · 岗位匹配`,
+        { targetId: created.application.id }
       );
     } catch (err) {
       setActionError(err instanceof Error ? err.message : '加入看板失败。');
@@ -303,7 +309,8 @@ export function JdMatchPage({
       onTrackJob(
         created.matchJobId,
         'JD_MATCH',
-        `匹配 ${created.application.organization} · ${created.application.targetTitle}`
+        `匹配 ${created.application.organization} · ${created.application.targetTitle}`,
+        { targetId: created.application.id }
       );
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : '创建岗位失败。');
@@ -546,6 +553,8 @@ export function JdMatchPage({
                 key={application.id}
                 application={application}
                 experiences={experiences}
+                pendingJob={pendingJob}
+                onDataChanged={onDataChanged}
                 report={match?.data}
                 error={match?.error}
                 onOpenInPipeline={onOpenInPipeline}
@@ -587,12 +596,12 @@ export function JdMatchPage({
                         startContent={trackingPoolId !== selectedJob.id && <Bookmark size={16} />}
                         onPress={() => void handleTrackPoolItem(selectedJob)}
                       >
-                        加入看板并生成简历
+                        {experiences?.length ? '加入看板并生成简历' : '加入看板并匹配'}
                       </Button>
                     ) : (
                       <Button color="primary" variant="flat" className="min-w-48" endContent={<ArrowRight size={16} />}
                         onPress={() => onViewChange({ applicationId: selectedJob.alreadyTrackedApplicationId, detailOpen: true })}>
-                        查看定制简历
+                        查看匹配报告
                       </Button>
                     )}
                   </div>
@@ -701,7 +710,7 @@ export function JdMatchPage({
 
                 <Input
                   type="number"
-                  label="简历选用经历数（1–10）"
+                  label="最多选用经历数（1–10）"
                   labelPlacement="outside"
                   value={topNText}
                   onValueChange={setTopNText}
@@ -889,29 +898,33 @@ function SkillRow({ label, skills, color }: SkillRowProps) {
   );
 }
 
-interface ReportProps extends Pick<JdMatchPageProps, 'experiences' | 'onOpenInPipeline' | 'onTrackJob'> {
+interface ReportProps extends Pick<JdMatchPageProps, 'experiences' | 'onOpenInPipeline' | 'onTrackJob' | 'pendingJob' | 'onDataChanged'> {
   readonly application: ApplicationSummaryResponse;
   readonly report?: MatchReportResponse;
   readonly error: unknown;
 }
 
-function MatchReport({ application, experiences, report, error, onOpenInPipeline, onTrackJob }: ReportProps) {
-  const loading = !report && !error;
+function MatchReport({
+  application, experiences, report, error, onOpenInPipeline, onTrackJob, pendingJob, onDataChanged
+}: ReportProps) {
+  const [editor, setEditor] = useState<'import' | 'manual' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [topN, setTopN] = useState(String(application.topN));
   const [rerunning, setRerunning] = useState(false);
   const [copied, setCopied] = useState(false);
   const mode = report?.aiMode ?? application.latestMatchAiMode;
-  const reportError = error instanceof ApiClientError && error.status === 404
-    ? '简历尚未生成，请稍候或重新匹配。'
-    : '暂时无法读取匹配报告。';
+  const busy = rerunning || Boolean(pendingJob);
+  const loading = !report && !error;
+  const hasResume = Boolean(report?.selectedCardIds.length);
+  const canGenerate = Boolean(experiences?.length);
+  const notFound = error instanceof ApiClientError && error.status === 404;
 
   const rematch = async () => {
     setRerunning(true);
     setNotice(null);
     try {
       const accepted = await rerunMatch(application.id, Number(topN));
-      onTrackJob(accepted.jobId, accepted.jobType, `${application.organization} · 重新匹配`);
+      onTrackJob(accepted.jobId, accepted.jobType, `${application.organization} · 岗位匹配`, { targetId: application.id });
     } catch (err) {
       setNotice(err instanceof Error ? err.message : '重新匹配失败。');
     } finally {
@@ -933,7 +946,7 @@ function MatchReport({ application, experiences, report, error, onOpenInPipeline
     <Card
       as="article"
       shadow="sm"
-      aria-busy={loading}
+      aria-busy={loading || busy}
       className={`p-5 sm:p-7 ${loading ? 'min-h-[calc(100dvh-11rem)]' : ''}`}
     >
       <div className="flex items-start justify-between gap-4">
@@ -953,59 +966,114 @@ function MatchReport({ application, experiences, report, error, onOpenInPipeline
           </button>
         </div>
       </div>
-      <div className="my-5 flex flex-wrap items-center gap-2">
-        <Select
-          aria-label="精选经历段数"
-          className="w-40"
-          size="sm"
-          disallowEmptySelection
-          selectedKeys={[topN]}
-          onChange={(event) => setTopN(event.target.value)}
-        >
-          {Array.from({ length: 10 }, (_, i) => (
-            <SelectItem key={String(i + 1)}>{`选用 ${i + 1} 段经历`}</SelectItem>
-          ))}
-        </Select>
-        <Button size="sm" variant="flat" isLoading={rerunning} onPress={() => void rematch()}>
-          重新匹配
-        </Button>
-      </div>
-      {(notice || !!error) && <AlertBanner tone="info" message={notice ?? reportError} />}
-      {loading ? (
-        <div className="space-y-4">
-          {application.latestMatchScore !== null && (
-            <Progress label="岗位匹配度" showValueLabel value={application.latestMatchScore} size="sm" color="primary" />
-          )}
-          <Skeleton disableAnimation className="h-6 w-3/4 rounded-medium" />
-          <Skeleton disableAnimation className="h-6 w-1/2 rounded-medium" />
+      {notice && <AlertBanner tone="error" message={notice} onDismiss={() => setNotice(null)} />}
+      {loading || busy ? (
+        <div role="status" className="flex min-h-36 items-center justify-center gap-3 text-small text-default-600">
+          <Spinner size="sm" />
+          {pendingJob === 'RESUME_PARSE' ? '正在提取经历' :
+            busy ? (canGenerate ? '正在生成简历' : '正在匹配岗位') : '正在读取报告'}
+        </div>
+      ) : error ? (
+        <div className="mt-5">
+          <AlertBanner
+            tone="warning"
+            message={notFound ? '尚未获得匹配报告。' : '暂时无法读取匹配报告。'}
+            actionLabel={notFound ? '重新匹配' : '重新加载'}
+            onAction={notFound ? rematch : onDataChanged}
+          />
         </div>
       ) : report && (
         <>
-          <SkillSummary match={report} />
-          {report.selectedCardIds.length > 0 && (
-            <details className="border-b border-default-200 py-4 text-sm">
-              <summary className="cursor-pointer text-default-600">入选经历（{report.selectedCardIds.length}）</summary>
-              {report.selectedCardIds.map((id) => (
-                <p key={id} className="mt-2">{experiences.find((card) => card.id === id)?.title ?? '经历已移除'}</p>
-              ))}
-            </details>
-          )}
-          <div className="my-5 flex flex-wrap items-center justify-between gap-3">
-            <h3 className="font-semibold">定制简历</h3>
-            <div className="flex gap-2">
-              <Button size="sm" variant="flat" startContent={copied ? <Check size={14} /> : <Copy size={14} />}
-                onPress={() => void copyMarkdown(report.tailoredResumeMarkdown)}>
-                {copied ? '已复制' : '复制'}
-              </Button>
-              <Button size="sm" color="primary" startContent={<Download size={14} />}
-                onPress={() => downloadMarkdownFile(`${application.organization}-${application.targetTitle}.md`, report.tailoredResumeMarkdown)}>
-                下载 .md
+          {canGenerate && (
+            <div className="my-5 flex flex-wrap items-center gap-2">
+              <Select
+                aria-label="精选经历段数"
+                className="w-44"
+                size="sm"
+                disallowEmptySelection
+                selectedKeys={[topN]}
+                onChange={(event) => setTopN(event.target.value)}
+              >
+                {Array.from({ length: 10 }, (_, i) => (
+                  <SelectItem key={String(i + 1)}>{`最多选用 ${i + 1} 段经历`}</SelectItem>
+                ))}
+              </Select>
+              <Button size="sm" color="primary" variant={hasResume ? 'flat' : 'solid'} onPress={rematch}>
+                {hasResume ? '重新生成' : '生成定制简历'}
               </Button>
             </div>
-          </div>
-          <ResumePreview markdown={report.tailoredResumeMarkdown} />
+          )}
+          {hasResume ? (
+            <>
+              <SkillSummary match={report} />
+              <details className="border-b border-default-200 py-4 text-sm">
+                <summary className="cursor-pointer text-default-600">入选经历（{report.selectedCardIds.length}）</summary>
+                {report.selectedCardIds.map(id => (
+                  <p key={id} className="mt-2">{experiences?.find(card => card.id === id)?.title ?? '经历已移除'}</p>
+                ))}
+              </details>
+              <div className="my-5 flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-semibold">定制简历</h3>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="flat" startContent={copied ? <Check size={14} /> : <Copy size={14} />}
+                    onPress={() => void copyMarkdown(report.tailoredResumeMarkdown)}>
+                    {copied ? '已复制' : '复制'}
+                  </Button>
+                  <Button size="sm" color="primary" startContent={<Download size={14} />}
+                    onPress={() => downloadMarkdownFile(`${application.organization}-${application.targetTitle}.md`, report.tailoredResumeMarkdown)}>
+                    下载 .md
+                  </Button>
+                </div>
+              </div>
+              <ResumePreview markdown={report.tailoredResumeMarkdown} />
+            </>
+          ) : (
+            <div className="mt-5 space-y-6">
+              {experiences === null ? (
+                <AlertBanner tone="warning" message="暂时无法读取经历库。" actionLabel="重新加载" onAction={onDataChanged} />
+              ) : experiences === undefined ? (
+                <Spinner size="sm" aria-label="正在读取经历" />
+              ) : !canGenerate && (
+                <section className="space-y-3 rounded-medium bg-default-50 p-5">
+                  <h3 className="font-semibold">添加经历后即可生成简历</h3>
+                  <div className="flex flex-wrap gap-2">
+                    <Button color="primary" startContent={<Upload size={16} />} onPress={() => setEditor('import')}>
+                      导入简历并生成
+                    </Button>
+                    <Button variant="flat" onPress={() => setEditor('manual')}>手动添加经历</Button>
+                  </div>
+                </section>
+              )}
+              {report.missingSkills.length > 0 && (
+                <dl><SkillRow label="岗位技能" skills={report.missingSkills} color="primary" /></dl>
+              )}
+            </div>
+          )}
         </>
       )}
+      {editor === 'manual' && (
+        <ExperienceEditor
+          submitLabel="保存并生成"
+          onClose={() => setEditor(null)}
+          onSaved={() => {
+            setEditor(null);
+            onDataChanged();
+            void rematch();
+          }}
+        />
+      )}
+      <ResumeImportModal
+        open={editor === 'import'}
+        targetTitle={application.targetTitle}
+        onClose={() => setEditor(null)}
+        onTrackJob={(id, type, label) => onTrackJob(id, type, label, {
+          targetId: application.id,
+          onComplete: result => {
+            if (result.createdCount) void rematch();
+            else setNotice('没有提取到经历，请检查简历内容。');
+          }
+        })}
+      />
     </Card>
   );
 }
@@ -1022,6 +1090,12 @@ function ResumePreview({ markdown }: { readonly markdown: string }) {
         }
         if (line.startsWith('### ')) {
           return <h6 key={index} className="pt-2 font-semibold text-foreground">{line.slice(4)}</h6>;
+        }
+        if (line.startsWith('**Skills:** ')) {
+          return <p key={index}><strong>Skills</strong> · {line.slice('**Skills:** '.length)}</p>;
+        }
+        if (/^\*[^*]+\*$/.test(line)) {
+          return <p key={index} className="italic text-default-500">{line.slice(1, -1)}</p>;
         }
         if (/^[-*] /.test(line)) {
           return <p key={index} className="pl-4 -indent-3">• {line.slice(2)}</p>;

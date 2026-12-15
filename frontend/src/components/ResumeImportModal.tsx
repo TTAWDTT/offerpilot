@@ -18,12 +18,14 @@ import type { TrackJob } from '../hooks/useJobPoller';
 import { AlertBanner } from './AlertBanner';
 
 interface ResumeImportModalProps {
+  readonly targetTitle?: string;
   readonly open: boolean;
   readonly onClose: () => void;
   readonly onTrackJob: TrackJob;
 }
 
 export function ResumeImportModal({
+  targetTitle,
   open,
   onClose,
   onTrackJob
@@ -104,7 +106,7 @@ export function ResumeImportModal({
             <DrawerHeader className="flex flex-col gap-1 border-b border-default-200">
               <span>导入简历</span>
               <span className="text-tiny font-normal text-default-500">
-                解析后的内容会添加到经历库
+                {targetTitle ? `导入经历后，为「${targetTitle}」生成简历` : '解析后的内容会添加到经历库'}
               </span>
             </DrawerHeader>
             <DrawerBody className="gap-4 py-5">
@@ -179,7 +181,7 @@ export function ResumeImportModal({
                 startContent={!submitting ? <Upload className="h-4 w-4" /> : undefined}
                 onPress={() => void handleSubmit()}
               >
-                导入经历库
+                {targetTitle ? '导入并生成' : '导入经历库'}
               </Button>
             </DrawerFooter>
           </>
