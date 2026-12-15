@@ -61,7 +61,13 @@ All personal identifiers and credentials have been omitted.
 - **AI output summary.** Removed duplicate `Sync` and `Edit Profile` buttons, moved demo and reset controls into the quiet footer links, merged offline notices into a single calm empty card per page, narrowed the profile sidebar to 268 px with a compact three-metric strip, and localized all visible labels, drawers, validation messages, and charts into concise Chinese.
 - **Team decision.** Accepted. The workspace now matches the uncluttered editorial feel while keeping all 28 OpenAPI operations wired and ready for backend integration.
 
-### Exchange 6. Deferring cross-module backend E2E tests until Member A and B merge
+### Exchange 6. Adopting native HeroUI v2.8 components and redesigning the student profile layout
+
+- **Prompt summary.** Review the custom Tailwind layout. The permanent left profile sidebar felt cramped and hand-styled; switch to native HeroUI components and redesign the student profile surface.
+- **AI output summary.** Installed `@heroui/react@2.8.10` and `framer-motion@11.18.2` compatible with React 18 and Tailwind 3, configured `heroui()` in `frontend/tailwind.config.js` covering both hoisted and nested `@heroui/theme` paths, wrapped the app in `HeroUIProvider`, replaced custom controls with native HeroUI `Navbar`, `Tabs`, `Card`, `Avatar`, `Chip`, `Button`, `Input`, `Textarea`, `Select`, `Drawer`, `Progress`, `Accordion`, `Table`, and `Alert`, and replaced the cramped left sidebar with a top-right Navbar avatar plus a full-width horizontal `ProfileHeaderCard` on the main discovery view.
+- **Team decision.** Accepted by user request. Adding HeroUI touches `frontend/package.json`, `frontend/package-lock.json`, and `frontend/tailwind.config.js` on `feat/frontend-qa` only, with zero overlap against Member A or Member B backend branches.
+
+### Exchange 7. Deferring cross-module backend E2E tests until Member A and B merge
 
 - **Prompt summary.** Decide whether to commit backend E2E tests under `backend/src/test/java/edu/tongji/offerpilot/e2e/` on `feat/frontend-qa` before Member A and Member B land their REST controllers.
 - **AI output summary.** Adding E2E tests calling unimplemented endpoints now would fail `./backend/mvnw test` and break GitHub Actions CI, violating `AGENTS.md` Rule 7.

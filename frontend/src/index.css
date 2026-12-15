@@ -2,87 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  color-scheme: light;
-  --bg-paper: #f5f4ef;
-  --surface-paper: rgba(252, 251, 248, 0.92);
-  --surface-soft: rgba(38, 33, 24, 0.045);
-  --surface-hover: rgba(38, 33, 24, 0.08);
-  --ink-strong: #171613;
-  --ink-main: #1f1e1a;
-  --ink-secondary: #575249;
-  --ink-muted: #857e72;
-  --border-warm: rgba(38, 33, 24, 0.11);
-  --border-warm-strong: rgba(38, 33, 24, 0.24);
-  --accent-ink: #22201c;
-  --accent-terracotta: #c96442;
-  --accent-terracotta-deep: #9c4724;
-  --accent-terracotta-soft: rgba(201, 100, 66, 0.12);
-  --accent-green: #266341;
-  --accent-green-soft: rgba(38, 99, 65, 0.11);
-  --accent-amber: #b8743b;
-  --accent-amber-soft: rgba(184, 116, 59, 0.13);
-}
-
 @layer base {
   html,
   body {
     min-height: 100%;
-    color: var(--ink-main);
-    font-family: "Avenir Next", "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
-    background:
-      radial-gradient(960px 440px at 8% -5%, rgba(201, 100, 66, 0.08), transparent 55%),
-      radial-gradient(780px 420px at 94% 0%, rgba(184, 116, 59, 0.09), transparent 50%),
-      var(--bg-paper);
+    font-family: "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(110, 102, 88, 0.28) transparent;
-  }
-
-  *::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
-  }
-
-  *::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  *::-webkit-scrollbar-thumb {
-    background-color: rgba(110, 102, 88, 0.26);
-    border-radius: 9999px;
-    border: 1.5px solid transparent;
-    background-clip: content-box;
-  }
-
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(110, 102, 88, 0.44);
-  }
-}
-
-.font-editorial {
-  font-family: "Iowan Old Style", "Songti SC", "Kaiti SC", Georgia, serif;
-}
-
-.paper-card {
-  background: var(--surface-paper);
-  border: 1px solid var(--border-warm);
-  border-radius: 0.625rem;
-  box-shadow: 0 10px 28px rgba(70, 46, 20, 0.045);
-}
-
-.paper-input {
-  background: rgba(255, 254, 252, 0.94);
-  border: 1px solid rgba(38, 33, 24, 0.16);
-  border-radius: 0.5rem;
-  color: var(--ink-main);
-}
-
-.paper-input:focus {
-  outline: none;
-  border-color: var(--accent-terracotta);
-  box-shadow: 0 0 0 2px rgba(201, 100, 66, 0.14);
 }

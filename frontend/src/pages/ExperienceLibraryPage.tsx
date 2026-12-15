@@ -1,5 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import {
+  Button,
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  Chip,
+  Divider,
+  Drawer,
+  DrawerBody,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  Input,
+  Select,
+  SelectItem,
+  Spinner,
+  Tab,
+  Tabs,
+  Textarea
+} from '@heroui/react';
+import { Layers, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import {
   ApiClientError,
   createExperience,
@@ -9,7 +30,6 @@ import {
 } from '../api/client';
 import type { ExperienceCardResponse, ExperienceCategory } from '../api/types';
 import { AlertBanner } from '../components/AlertBanner';
-import { SlideOverModal } from '../components/SlideOverModal';
 import {
   ALL_EXPERIENCE_CATEGORIES,
   CATEGORY_LABELS,
@@ -108,8 +128,7 @@ export function ExperienceLibraryPage({
     setModalOpen(true);
   };
 
-  const handleSaveCard = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleSaveCard = async () => {
     const validationError = validateExperienceInput(form);
     if (validationError) {
       setFormError(validationError);
@@ -161,68 +180,64 @@ export function ExperienceLibraryPage({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-editorial text-xl font-semibold text-[#171613]">经历库</h2>
+        <h2 className="text-lg font-semibold text-foreground">经历库</h2>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenResumeImport}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(38,33,24,0.14)] bg-[#fcfbf8] px-3 py-1.5 text-xs font-medium text-[#3f3b34] transition hover:border-[#c96442]/50 hover:text-[#171613]"
+          <Button
+            size="sm"
+            variant="flat"
+            startContent={<Upload className="h-3.5 w-3.5" />}
+            onPress={onOpenResumeImport}
           >
-            <Upload className="h-3.5 w-3.5" />
-            <span>导入简历</span>
-          </button>
-          <button
-            type="button"
-            onClick={openCreateForm}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-3 py-1.5 text-xs font-medium text-[#f8f6f0] transition hover:bg-[#c96442]"
+            导入简历
+          </Button>
+          <Button
+            size="sm"
+            color="primary"
+            startContent={<Plus className="h-3.5 w-3.5" />}
+            onPress={openCreateForm}
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>新建卡片</span>
-          </button>
+            新建卡片
+          </Button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setCategoryFilter('ALL')}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
-              categoryFilter === 'ALL'
-                ? 'bg-[#22201c] text-[#f8f6f0]'
-                : 'bg-[rgba(38,33,24,0.05)] text-[#575249] hover:bg-[rgba(38,33,24,0.09)]'
-            }`}
-          >
-            全部
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          aria-label="按经历类别筛选"
+          size="sm"
+          variant="bordered"
+          color="primary"
+          selectedKey={categoryFilter}
+          onSelectionChange={(key) => {
+            const raw = String(key);
+            if (raw === 'ALL') {
+              setCategoryFilter('ALL');
+              return;
+            }
+            const next = ALL_EXPERIENCE_CATEGORIES.find((cat) => cat === raw);
+            if (next) {
+              setCategoryFilter(next);
+            }
+          }}
+        >
+          <Tab key="ALL" title="全部" />
           {ALL_EXPERIENCE_CATEGORIES.map((category) => (
-            <button
-              key={category}
-              type="button"
-              onClick={() => setCategoryFilter(category)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                categoryFilter === category
-                  ? 'bg-[#22201c] text-[#f8f6f0]'
-                  : 'bg-[rgba(38,33,24,0.05)] text-[#575249] hover:bg-[rgba(38,33,24,0.09)]'
-              }`}
-            >
-              {CATEGORY_LABELS[category]}
-            </button>
+            <Tab key={category} title={CATEGORY_LABELS[category]} />
           ))}
-        </div>
+        </Tabs>
 
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#857e72]" />
-          <input
-            type="text"
-            value={skillFilter}
-            onChange={(e) => setSkillFilter(e.target.value)}
-            placeholder="按技能筛选"
-            className="paper-input w-40 py-1.5 pl-8 pr-3 text-xs"
-          />
-        </div>
+        <Input
+          size="sm"
+          variant="bordered"
+          isClearable
+          className="w-48"
+          placeholder="按技能筛选"
+          startContent={<Search className="h-3.5 w-3.5 text-default-400" />}
+          value={skillFilter}
+          onValueChange={setSkillFilter}
+        />
       </div>
 
       {actionError && (
@@ -230,208 +245,222 @@ export function ExperienceLibraryPage({
       )}
 
       {loading ? (
-        <div className="paper-card py-12 text-center text-xs text-[#857e72]">正在加载经历卡片...</div>
+        <Card shadow="sm" className="border border-default-200/80">
+          <CardBody className="flex flex-row items-center justify-center gap-3 py-12">
+            <Spinner size="sm" />
+            <span className="text-small text-default-500">正在加载经历卡片...</span>
+          </CardBody>
+        </Card>
       ) : cards.length === 0 ? (
-        <div className="paper-card py-12 text-center">
-          <p className="font-editorial text-base font-semibold text-[#171613]">
-            {offlineMode ? '后端服务尚未连接' : '还没有经历卡片'}
-          </p>
-          <p className="mt-1.5 text-xs text-[#6a5e52]">
-            {offlineMode
-              ? '启动 8080 端口后端后，即可管理你的项目、实习、课程与科研经历。'
-              : '点击右上角“导入简历”自动拆解，或手动“新建卡片”。'}
-          </p>
-          {offlineMode && (
-            <button
-              type="button"
-              onClick={() => void fetchCards()}
-              className="mt-3 text-xs font-medium text-[#9c4724] hover:underline"
-            >
-              重新连接
-            </button>
-          )}
-        </div>
+        <Card shadow="sm" className="border border-default-200/80">
+          <CardBody className="items-center gap-2 py-12 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-default-100 text-default-500">
+              <Layers className="h-5 w-5" />
+            </div>
+            <p className="text-medium font-semibold text-foreground">
+              {offlineMode ? '后端服务尚未连接' : '还没有经历卡片'}
+            </p>
+            <p className="max-w-md text-small text-default-500">
+              {offlineMode
+                ? '启动 8080 端口后端后，即可管理你的项目、实习、课程与科研经历。'
+                : '点击右上角「导入简历」自动拆解，或手动「新建卡片」。'}
+            </p>
+            {offlineMode && (
+              <Button
+                size="sm"
+                color="primary"
+                variant="flat"
+                className="mt-2"
+                onPress={() => void fetchCards()}
+              >
+                重新连接
+              </Button>
+            )}
+          </CardBody>
+        </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {cards.map((card) => (
-            <article key={card.id} className="paper-card flex flex-col justify-between p-4">
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="inline-block rounded bg-[rgba(201,100,66,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#9c4724]">
-                      {CATEGORY_LABELS[card.category]}
-                    </span>
-                    <h3 className="mt-1.5 text-[15px] font-semibold text-[#171613]">{card.title}</h3>
-                    <p className="mt-0.5 text-xs text-[#6a5e52]">
-                      {[card.organization, card.timeframe].filter(Boolean).join(' · ') || '个人记录'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => openEditForm(card)}
-                      className="rounded-md p-1.5 text-[#575249] hover:bg-[rgba(38,33,24,0.06)] hover:text-[#171613]"
-                      aria-label={`编辑 ${card.title}`}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteCard(card.id)}
-                      className="rounded-md p-1.5 text-[#575249] hover:bg-[#fbf0eb] hover:text-[#9c4724]"
-                      aria-label={`删除 ${card.title}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+            <Card key={card.id} shadow="sm" className="border border-default-200/80">
+              <CardHeader className="flex items-start justify-between gap-3 pb-1">
+                <div className="min-w-0 space-y-1">
+                  <Chip size="sm" variant="flat" color="primary">
+                    {CATEGORY_LABELS[card.category]}
+                  </Chip>
+                  <h3 className="text-medium font-semibold text-foreground">{card.title}</h3>
+                  <p className="text-tiny text-default-500">
+                    {[card.organization, card.timeframe].filter(Boolean).join(' · ') || '个人记录'}
+                  </p>
                 </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="light"
+                    aria-label={`编辑 ${card.title}`}
+                    onPress={() => openEditForm(card)}
+                  >
+                    <Pencil className="h-4 w-4 text-default-500" />
+                  </Button>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="light"
+                    color="danger"
+                    aria-label={`删除 ${card.title}`}
+                    onPress={() => void handleDeleteCard(card.id)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </CardHeader>
 
-                <p className="mt-2.5 text-xs leading-relaxed text-[#3f3b34]">{card.summary}</p>
-
+              <CardBody className="space-y-3 py-2">
+                <p className="text-small leading-relaxed text-default-700">{card.summary}</p>
                 {card.highlights.length > 0 && (
-                  <ul className="mt-2.5 list-disc space-y-1 pl-4 text-xs text-[#575249]">
+                  <ul className="list-disc space-y-1 pl-4 text-tiny text-default-600">
                     {card.highlights.map((bullet, idx) => (
                       <li key={`${card.id}-hl-${idx}`}>{bullet}</li>
                     ))}
                   </ul>
                 )}
-              </div>
+              </CardBody>
 
-              <div className="mt-3.5 border-t border-[rgba(38,33,24,0.08)] pt-2.5">
+              <Divider />
+
+              <CardFooter className="flex flex-col items-start gap-2 pt-3">
                 <div className="flex flex-wrap gap-1.5">
                   {card.skills.map((skill) => (
-                    <span
-                      key={skill}
-                      className="rounded bg-[rgba(38,33,24,0.055)] px-2 py-0.5 text-[11px] font-medium text-[#3f3b34]"
-                    >
+                    <Chip key={skill} size="sm" variant="flat">
                       {skill}
-                    </span>
+                    </Chip>
                   ))}
                 </div>
-                <p className="mt-2 text-[11px] text-[#857e72]">更新于 {formatTimestamp(card.updatedAt)}</p>
-              </div>
-            </article>
+                <p className="text-tiny text-default-400">更新于 {formatTimestamp(card.updatedAt)}</p>
+              </CardFooter>
+            </Card>
           ))}
         </div>
       )}
 
-      <SlideOverModal
-        open={modalOpen}
-        title={editingId === null ? '新建经历卡片' : `编辑经历卡片 #${editingId}`}
-        subtitle="经历录入一次后，即可反复用于岗位匹配与定制简历生成。"
-        onClose={() => setModalOpen(false)}
+      <Drawer
+        isOpen={modalOpen}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            setModalOpen(false);
+          }
+        }}
+        placement="right"
+        size="lg"
       >
-        <form onSubmit={handleSaveCard} className="space-y-4">
-          {formError && <AlertBanner tone="error" message={formError} />}
+        <DrawerContent>
+          {(closeModal) => (
+            <>
+              <DrawerHeader className="flex flex-col gap-1 border-b border-default-200">
+                <span>{editingId === null ? '新建经历卡片' : `编辑经历卡片 #${editingId}`}</span>
+                <span className="text-tiny font-normal text-default-500">
+                  录入一次后，即可反复用于岗位匹配与定制简历生成
+                </span>
+              </DrawerHeader>
+              <DrawerBody className="gap-4 py-5">
+                {formError && <AlertBanner tone="error" message={formError} />}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-[#575249]">类别</label>
-              <select
-                value={form.category}
-                onChange={(e) => {
-                  const next = ALL_EXPERIENCE_CATEGORIES.find((c) => c === e.target.value);
-                  if (next) {
-                    setForm({ ...form, category: next });
-                  }
-                }}
-                className="paper-input mt-1 w-full px-3 py-2 text-sm"
-              >
-                {ALL_EXPERIENCE_CATEGORIES.map((category) => (
-                  <option key={category} value={category}>
-                    {CATEGORY_LABELS[category]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#575249]">标题 *</label>
-              <input
-                type="text"
-                required
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="分布式订单与消息队列系统"
-                className="paper-input mt-1 w-full px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Select
+                    label="类别"
+                    labelPlacement="outside"
+                    variant="bordered"
+                    selectedKeys={[form.category]}
+                    onSelectionChange={(keys) => {
+                      if (keys === 'all') {
+                        return;
+                      }
+                      const first = Array.from(keys)[0];
+                      const next = ALL_EXPERIENCE_CATEGORIES.find((c) => c === String(first));
+                      if (next) {
+                        setForm({ ...form, category: next });
+                      }
+                    }}
+                  >
+                    {ALL_EXPERIENCE_CATEGORIES.map((category) => (
+                      <SelectItem key={category}>{CATEGORY_LABELS[category]}</SelectItem>
+                    ))}
+                  </Select>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-[#575249]">机构 / 学校</label>
-              <input
-                type="text"
-                value={form.organization}
-                onChange={(e) => setForm({ ...form, organization: e.target.value })}
-                placeholder="同济大学 / 公司名称"
-                className="paper-input mt-1 w-full px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#575249]">时间段</label>
-              <input
-                type="text"
-                value={form.timeframe}
-                onChange={(e) => setForm({ ...form, timeframe: e.target.value })}
-                placeholder="2026.09 - 2026.12"
-                className="paper-input mt-1 w-full px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
+                  <Input
+                    isRequired
+                    label="标题"
+                    labelPlacement="outside"
+                    variant="bordered"
+                    placeholder="分布式订单与消息队列系统"
+                    value={form.title}
+                    onValueChange={(value) => setForm({ ...form, title: value })}
+                  />
+                </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[#575249]">简介 *</label>
-            <textarea
-              required
-              rows={3}
-              value={form.summary}
-              onChange={(e) => setForm({ ...form, summary: e.target.value })}
-              placeholder="简述负责模块、技术方案与量化结果..."
-              className="paper-input mt-1 w-full px-3 py-2 text-sm"
-            />
-          </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input
+                    label="机构 / 学校"
+                    labelPlacement="outside"
+                    variant="bordered"
+                    placeholder="同济大学 / 公司名称"
+                    value={form.organization}
+                    onValueChange={(value) => setForm({ ...form, organization: value })}
+                  />
+                  <Input
+                    label="时间段"
+                    labelPlacement="outside"
+                    variant="bordered"
+                    placeholder="2026.09 - 2026.12"
+                    value={form.timeframe}
+                    onValueChange={(value) => setForm({ ...form, timeframe: value })}
+                  />
+                </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[#575249]">核心亮点（每行一条，最多 10 条）</label>
-            <textarea
-              rows={3}
-              value={form.highlightsText}
-              onChange={(e) => setForm({ ...form, highlightsText: e.target.value })}
-              placeholder="通过联合索引优化将 P95 查询延迟降低 40%"
-              className="paper-input mt-1 w-full px-3 py-2 text-sm"
-            />
-          </div>
+                <Textarea
+                  isRequired
+                  label="简介"
+                  labelPlacement="outside"
+                  variant="bordered"
+                  minRows={3}
+                  placeholder="简述负责模块、技术方案与量化结果..."
+                  value={form.summary}
+                  onValueChange={(value) => setForm({ ...form, summary: value })}
+                />
 
-          <div>
-            <label className="block text-xs font-medium text-[#575249]">技能标签（逗号分隔，最多 30 个）</label>
-            <input
-              type="text"
-              value={form.skillsText}
-              onChange={(e) => setForm({ ...form, skillsText: e.target.value })}
-              placeholder="Java 21，Spring Boot，PostgreSQL，JMS，Docker"
-              className="paper-input mt-1 w-full px-3 py-2 text-sm"
-            />
-          </div>
+                <Textarea
+                  label="核心亮点"
+                  labelPlacement="outside"
+                  variant="bordered"
+                  minRows={3}
+                  description="每行一条，最多 10 条"
+                  placeholder="通过联合索引优化将 P95 查询延迟降低 40%"
+                  value={form.highlightsText}
+                  onValueChange={(value) => setForm({ ...form, highlightsText: value })}
+                />
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-lg border border-[rgba(38,33,24,0.16)] px-4 py-2 text-sm font-medium text-[#575249] hover:bg-[rgba(38,33,24,0.05)]"
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-[#22201c] px-4 py-2 text-sm font-medium text-[#f8f6f0] hover:bg-[#c96442] disabled:opacity-50"
-            >
-              {saving ? '保存中...' : editingId === null ? '创建卡片' : '保存修改'}
-            </button>
-          </div>
-        </form>
-      </SlideOverModal>
+                <Input
+                  label="技能标签"
+                  labelPlacement="outside"
+                  variant="bordered"
+                  description="逗号分隔，最多 30 个"
+                  placeholder="Java 21，Spring Boot，PostgreSQL，JMS，Docker"
+                  value={form.skillsText}
+                  onValueChange={(value) => setForm({ ...form, skillsText: value })}
+                />
+              </DrawerBody>
+              <DrawerFooter className="border-t border-default-200">
+                <Button variant="flat" onPress={closeModal}>
+                  取消
+                </Button>
+                <Button color="primary" isLoading={saving} onPress={() => void handleSaveCard()}>
+                  {editingId === null ? '创建卡片' : '保存修改'}
+                </Button>
+              </DrawerFooter>
+            </>
+          )}
+        </DrawerContent>
+      </Drawer>
     </div>
   );
 }

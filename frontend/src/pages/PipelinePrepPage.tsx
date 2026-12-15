@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  MessageSquarePlus,
-  Sparkles,
-  Trash2
-} from 'lucide-react';
+  Accordion,
+  AccordionItem,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Divider,
+  Input,
+  Select,
+  SelectItem,
+  Spinner,
+  Textarea
+} from '@heroui/react';
+import { Clock, Kanban, MessageSquarePlus, Sparkles, Trash2 } from 'lucide-react';
 import {
   ApiClientError,
   createInterviewNote,
@@ -51,6 +59,14 @@ type ConflictState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'conflict'; readonly message: string };
 
+const RATING_OPTIONS: ReadonlyArray<{ readonly key: string; readonly label: string }> = [
+  { key: '5', label: '5 分 · 很好' },
+  { key: '4', label: '4 分 · 较好' },
+  { key: '3', label: '3 分 · 一般' },
+  { key: '2', label: '2 分 · 欠佳' },
+  { key: '1', label: '1 分 · 困难' }
+];
+
 export function PipelinePrepPage({
   refreshToken,
   selectedApplicationId,
@@ -69,7 +85,6 @@ export function PipelinePrepPage({
   const [detail, setDetail] = useState<ApplicationDetailResponse | null>(null);
   const [loadingDetail, setLoadingDetail] = useState<boolean>(false);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [expandedQuestionKey, setExpandedQuestionKey] = useState<string | null>(null);
 
   const [roundName, setRoundName] = useState<string>('');
   const [notesText, setNotesText] = useState<string>('');
@@ -168,8 +183,7 @@ export function PipelinePrepPage({
     }
   };
 
-  const handleAddNote = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleAddNote = async () => {
     if (!detail) {
       return;
     }
@@ -220,7 +234,7 @@ export function PipelinePrepPage({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {conflict.kind === 'conflict' && (
         <AlertBanner
           tone="warning"
@@ -241,354 +255,369 @@ export function PipelinePrepPage({
         <AlertBanner tone="error" message={boardError} onDismiss={() => setBoardError(null)} />
       )}
 
-      <section className="paper-card p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-editorial text-xl font-semibold text-[#171613]">投递看板</h2>
-          <p className="text-xs text-[#857e72]">进入笔试、一面或二面时自动推送专属面试题</p>
-        </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold text-foreground">投递看板</h2>
+        <span className="text-tiny text-default-500">进入笔试、一面或二面时自动推送专属面试题</span>
+      </div>
 
-        {loadingBoard ? (
-          <p className="mt-6 text-xs text-[#857e72]">正在加载看板...</p>
-        ) : offlineMode ? (
-          <div className="py-10 text-center">
-            <p className="font-editorial text-base font-semibold text-[#171613]">后端服务尚未连接</p>
-            <p className="mt-1.5 text-xs text-[#6a5e52]">
+      {loadingBoard ? (
+        <Card shadow="sm" className="border border-default-200/80">
+          <CardBody className="flex flex-row items-center justify-center gap-3 py-12">
+            <Spinner size="sm" />
+            <span className="text-small text-default-500">正在加载看板...</span>
+          </CardBody>
+        </Card>
+      ) : offlineMode ? (
+        <Card shadow="sm" className="border border-default-200/80">
+          <CardBody className="items-center gap-2 py-12 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-default-100 text-default-500">
+              <Kanban className="h-5 w-5" />
+            </div>
+            <p className="text-medium font-semibold text-foreground">后端服务尚未连接</p>
+            <p className="max-w-md text-small text-default-500">
               启动 8080 端口后端后，即可管理各阶段进度并自动生成面试题包。
             </p>
-            <button
-              type="button"
-              onClick={() => void loadBoard()}
-              className="mt-3 text-xs font-medium text-[#9c4724] hover:underline"
+            <Button
+              size="sm"
+              color="primary"
+              variant="flat"
+              className="mt-2"
+              onPress={() => void loadBoard()}
             >
               重新连接
-            </button>
-          </div>
-        ) : (
-          <div className="mt-4 flex gap-3 overflow-x-auto pb-2">
-            {ALL_STAGES.map((stage) => {
-              const stageApps = applications.filter((app) => app.stage === stage);
-              const meta = STAGE_PRESENTATION[stage];
-              return (
-                <div
-                  key={stage}
-                  className="flex w-[184px] shrink-0 flex-col rounded-lg border border-[rgba(38,33,24,0.09)] bg-[rgba(38,33,24,0.03)] p-2.5"
-                >
-                  <div className="mb-2 flex items-center justify-between gap-1">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
-                      {meta.shortLabel}
-                    </span>
-                    <span className="text-xs text-[#857e72]">{stageApps.length}</span>
-                  </div>
+            </Button>
+          </CardBody>
+        </Card>
+      ) : (
+        <div className="grid gap-3 overflow-x-auto pb-2 md:grid-cols-2 xl:grid-cols-7">
+          {ALL_STAGES.map((stage) => {
+            const stageApps = applications.filter((app) => app.stage === stage);
+            const meta = STAGE_PRESENTATION[stage];
+            return (
+              <div
+                key={stage}
+                className="flex min-w-[165px] flex-col rounded-2xl bg-default-100/80 p-2.5"
+              >
+                <div className="mb-2.5 flex items-center justify-between px-1">
+                  <Chip size="sm" variant="flat" color={meta.chipColor}>
+                    {meta.shortLabel}
+                  </Chip>
+                  <span className="text-tiny font-medium text-default-500">{stageApps.length}</span>
+                </div>
 
-                  <div className="space-y-2">
-                    {stageApps.length === 0 ? (
-                      <p className="py-5 text-center text-[11px] text-[#857e72]">空</p>
-                    ) : (
-                      stageApps.map((app) => {
-                        const isSelected = app.id === selectedApplicationId;
-                        return (
-                          <div
-                            key={app.id}
-                            className={`rounded-lg border bg-[#fcfbf8] p-2.5 text-xs transition ${
-                              isSelected
-                                ? 'border-[#c96442] ring-1 ring-[#c96442]/30'
-                                : 'border-[rgba(38,33,24,0.1)] hover:border-[#c96442]/45'
-                            }`}
-                          >
+                <div className="space-y-2">
+                  {stageApps.length === 0 ? (
+                    <p className="py-6 text-center text-tiny text-default-400">暂无</p>
+                  ) : (
+                    stageApps.map((app) => {
+                      const isSelected = app.id === selectedApplicationId;
+                      return (
+                        <Card
+                          key={app.id}
+                          shadow="sm"
+                          className={`border ${
+                            isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-default-200/70'
+                          }`}
+                        >
+                          <CardBody className="gap-2 p-2.5">
                             <button
                               type="button"
                               onClick={() => onSelectApplication(app.id)}
                               className="w-full text-left"
                             >
-                              <p className="font-semibold text-[#171613]">{app.targetTitle}</p>
-                              <p className="text-[11px] text-[#6a5e52]">{app.organization}</p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[#575249]">
-                                <span className="rounded bg-[rgba(38,33,24,0.06)] px-1.5 py-0.5 font-medium">
-                                  匹配 {app.latestMatchScore === null ? '--' : `${app.latestMatchScore}%`}
-                                </span>
-                                <span>题包 {app.prepPackCount}</span>
-                                <span>复盘 {app.noteCount}</span>
+                              <p className="text-small font-semibold text-foreground">
+                                {app.targetTitle}
+                              </p>
+                              <p className="text-tiny text-default-500">{app.organization}</p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-default-500">
+                                <Chip size="sm" variant="flat" className="h-5 px-1 text-[11px]">
+                                  {app.latestMatchScore === null ? '--' : `${app.latestMatchScore}%`}
+                                </Chip>
+                                <span>题 {app.prepPackCount}</span>
+                                <span>记 {app.noteCount}</span>
                               </div>
                             </button>
 
-                            <div className="mt-2 border-t border-[rgba(38,33,24,0.08)] pt-2">
-                              <select
-                                aria-label={`调整 ${app.targetTitle} 阶段`}
-                                value={app.stage}
-                                disabled={movingId === app.id}
-                                onChange={(e) => {
-                                  const next = ALL_STAGES.find((s) => s === e.target.value);
-                                  if (next) {
-                                    void handleStageChange(app, next);
-                                  }
-                                }}
-                                className="paper-input w-full px-2 py-1 text-[11px]"
-                              >
-                                {ALL_STAGES.map((optionStage) => (
-                                  <option key={optionStage} value={optionStage}>
-                                    移至：{STAGE_PRESENTATION[optionStage].label}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
+                            <Select
+                              aria-label={`调整 ${app.targetTitle} 阶段`}
+                              size="sm"
+                              variant="bordered"
+                              isDisabled={movingId === app.id}
+                              selectedKeys={[app.stage]}
+                              onSelectionChange={(keys) => {
+                                if (keys === 'all') {
+                                  return;
+                                }
+                                const first = Array.from(keys)[0];
+                                const next = ALL_STAGES.find((s) => s === String(first));
+                                if (next && next !== app.stage) {
+                                  void handleStageChange(app, next);
+                                }
+                              }}
+                            >
+                              {ALL_STAGES.map((optionStage) => (
+                                <SelectItem key={optionStage}>
+                                  {STAGE_PRESENTATION[optionStage].label}
+                                </SelectItem>
+                              ))}
+                            </Select>
+                          </CardBody>
+                        </Card>
+                      );
+                    })
+                  )}
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {detailError && <AlertBanner tone="error" message={detailError} />}
 
       {loadingDetail ? (
-        <div className="paper-card py-10 text-center text-xs text-[#857e72]">正在加载岗位详情...</div>
+        <Card shadow="sm" className="border border-default-200/80">
+          <CardBody className="flex flex-row items-center justify-center gap-3 py-10">
+            <Spinner size="sm" />
+            <span className="text-small text-default-500">正在加载岗位详情...</span>
+          </CardBody>
+        </Card>
       ) : detail ? (
-        <div className="grid gap-5 lg:grid-cols-12">
-          <section className="paper-card space-y-4 p-5 lg:col-span-7">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[rgba(38,33,24,0.09)] pb-4">
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card shadow="sm" className="border border-default-200/80 lg:col-span-7">
+            <CardHeader className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-editorial text-xl font-semibold text-[#171613]">
-                    {detail.targetTitle}
-                  </h3>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STAGE_PRESENTATION[detail.stage].badgeClass}`}
+                  <h3 className="text-lg font-semibold text-foreground">{detail.targetTitle}</h3>
+                  <Chip
+                    size="sm"
+                    variant="flat"
+                    color={STAGE_PRESENTATION[detail.stage].chipColor}
                   >
                     {STAGE_PRESENTATION[detail.stage].label}
-                  </span>
+                  </Chip>
                 </div>
-                <p className="mt-1 text-xs text-[#6a5e52]">
+                <p className="mt-1 text-small text-default-500">
                   {detail.organization} · {APPLICATION_TYPE_LABELS[detail.applicationType]}
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenInMatch(detail.id)}
-                  className="rounded-lg border border-[rgba(38,33,24,0.16)] bg-[#fcfbf8] px-3 py-1.5 text-xs font-medium text-[#3f3b34] hover:border-[#c96442]/50"
-                >
+                <Button size="sm" variant="flat" onPress={() => onOpenInMatch(detail.id)}>
                   查看定制简历
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteApplication(detail.id)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#c96442]/30 px-2.5 py-1.5 text-xs font-medium text-[#9c4724] hover:bg-[#fbf0eb]"
+                </Button>
+                <Button
+                  size="sm"
+                  color="danger"
+                  variant="flat"
+                  startContent={<Trash2 className="h-3.5 w-3.5" />}
+                  onPress={() => void handleDeleteApplication(detail.id)}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>删除</span>
-                </button>
+                  删除
+                </Button>
               </div>
-            </div>
+            </CardHeader>
 
-            {detail.stage === 'REJECTED' && (
-              <AlertBanner
-                tone="info"
-                message="已归档复盘，可在右侧记下薄弱知识点供后续复习。"
-              />
-            )}
+            <Divider />
 
-            <div>
+            <CardBody className="space-y-4 p-5">
+              {detail.stage === 'REJECTED' && (
+                <AlertBanner
+                  tone="info"
+                  message="已归档复盘，可在右侧记下薄弱知识点供后续复习。"
+                />
+              )}
+
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#c96442]" />
-                <h4 className="font-editorial text-base font-semibold text-[#171613]">
+                <Sparkles className="h-4 w-4 text-primary" />
+                <h4 className="text-medium font-semibold text-foreground">
                   专属面试题包（{detail.prepPacks.length}）
                 </h4>
               </div>
 
               {detail.prepPacks.length === 0 ? (
-                <p className="mt-2 rounded-lg border border-dashed border-[rgba(38,33,24,0.16)] p-4 text-xs text-[#6a5e52]">
-                  暂未生成面试题。将该岗位移至“笔试”“一面”或“二面”后会自动生成。
+                <p className="rounded-xl bg-default-100/70 p-4 text-small text-default-500">
+                  暂未生成面试题。将该岗位移至「笔试」「一面」或「二面」后会自动生成。
                 </p>
               ) : (
-                <div className="mt-3 space-y-4">
+                <div className="space-y-4">
                   {detail.prepPacks.map((pack) => (
-                    <div
-                      key={pack.id}
-                      className="rounded-lg border border-[rgba(38,33,24,0.1)] bg-[rgba(38,33,24,0.03)] p-4"
-                    >
+                    <div key={pack.id} className="space-y-2.5 rounded-2xl bg-default-50 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STAGE_PRESENTATION[pack.triggerStage].badgeClass}`}
+                          <Chip
+                            size="sm"
+                            variant="flat"
+                            color={STAGE_PRESENTATION[pack.triggerStage].chipColor}
                           >
                             {STAGE_PRESENTATION[pack.triggerStage].label}
-                          </span>
+                          </Chip>
                           <AiModeBadge mode={pack.aiMode} />
                         </div>
-                        <span className="text-xs text-[#857e72]">{formatTimestamp(pack.generatedAt)}</span>
+                        <span className="text-tiny text-default-400">
+                          {formatTimestamp(pack.generatedAt)}
+                        </span>
                       </div>
 
-                      <div className="mt-3 space-y-2">
-                        {pack.questions.map((item, idx) => {
-                          const key = `${pack.id}-${idx}`;
-                          const expanded = expandedQuestionKey === key;
-                          return (
-                            <div
-                              key={key}
-                              className="rounded-lg border border-[rgba(38,33,24,0.1)] bg-[#fcfbf8]"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => setExpandedQuestionKey(expanded ? null : key)}
-                                className="flex w-full items-start justify-between gap-2 px-3 py-2.5 text-left"
-                              >
-                                <div>
-                                  <span className="inline-block rounded bg-[rgba(201,100,66,0.12)] px-1.5 py-0.5 text-[10px] font-semibold text-[#9c4724]">
-                                    {item.focusTopic}
-                                  </span>
-                                  <p className="mt-1 text-sm font-medium text-[#171613]">
-                                    {idx + 1}. {item.question}
-                                  </p>
-                                </div>
-                                {expanded ? (
-                                  <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-[#857e72]" />
-                                ) : (
-                                  <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#857e72]" />
-                                )}
-                              </button>
-                              {expanded && (
-                                <div className="space-y-2 border-t border-[rgba(38,33,24,0.08)] px-3 py-2.5 text-xs text-[#575249]">
-                                  <p>
-                                    <span className="font-semibold text-[#171613]">考察点：</span>
-                                    {item.rationale}
-                                  </p>
-                                  <p>
-                                    <span className="font-semibold text-[#171613]">作答思路：</span>
-                                    {item.suggestedApproach}
-                                  </p>
-                                </div>
-                              )}
+                      <Accordion variant="splitted" selectionMode="multiple">
+                        {pack.questions.map((item, idx) => (
+                          <AccordionItem
+                            key={`${pack.id}-${idx}`}
+                            aria-label={item.question}
+                            title={
+                              <span className="text-small font-medium text-foreground">
+                                {idx + 1}. {item.question}
+                              </span>
+                            }
+                            subtitle={
+                              <Chip size="sm" variant="flat" color="primary" className="mt-1">
+                                {item.focusTopic}
+                              </Chip>
+                            }
+                          >
+                            <div className="space-y-2 pb-2 text-small text-default-600">
+                              <p>
+                                <span className="font-semibold text-foreground">考察点：</span>
+                                {item.rationale}
+                              </p>
+                              <p>
+                                <span className="font-semibold text-foreground">作答思路：</span>
+                                {item.suggestedApproach}
+                              </p>
                             </div>
-                          );
-                        })}
-                      </div>
+                          </AccordionItem>
+                        ))}
+                      </Accordion>
                     </div>
                   ))}
                 </div>
               )}
-            </div>
-          </section>
+            </CardBody>
+          </Card>
 
-          <div className="space-y-5 lg:col-span-5">
-            <section className="paper-card p-5">
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-[#6a5e52]" />
-                <h4 className="font-editorial text-base font-semibold text-[#171613]">进度记录</h4>
-              </div>
-              <ol className="mt-3 space-y-2 text-xs">
+          <div className="space-y-6 lg:col-span-5">
+            <Card shadow="sm" className="border border-default-200/80">
+              <CardHeader className="gap-2 px-5 pt-5">
+                <Clock className="h-4 w-4 text-default-500" />
+                <h4 className="text-medium font-semibold text-foreground">进度记录</h4>
+              </CardHeader>
+              <CardBody className="space-y-2 px-5 pb-5 pt-1">
                 {detail.stageHistory.map((entry) => (
-                  <li
+                  <div
                     key={entry.id}
-                    className="flex items-center justify-between rounded-md bg-[rgba(38,33,24,0.04)] px-3 py-2"
+                    className="flex items-center justify-between rounded-xl bg-default-100/70 px-3 py-2 text-small"
                   >
-                    <span className="font-medium text-[#171613]">
+                    <span className="font-medium text-foreground">
                       {entry.fromStage ? `${STAGE_PRESENTATION[entry.fromStage].label} → ` : '创建：'}
                       {STAGE_PRESENTATION[entry.toStage].label}
                     </span>
-                    <span className="text-[#857e72]">{formatTimestamp(entry.changedAt)}</span>
-                  </li>
+                    <span className="text-tiny text-default-400">
+                      {formatTimestamp(entry.changedAt)}
+                    </span>
+                  </div>
                 ))}
-              </ol>
-            </section>
+              </CardBody>
+            </Card>
 
-            <section className="paper-card space-y-4 p-5">
-              <div className="flex items-center gap-2">
-                <MessageSquarePlus className="h-4 w-4 text-[#6a5e52]" />
-                <h4 className="font-editorial text-base font-semibold text-[#171613]">
+            <Card shadow="sm" className="border border-default-200/80">
+              <CardHeader className="gap-2 px-5 pt-5">
+                <MessageSquarePlus className="h-4 w-4 text-default-500" />
+                <h4 className="text-medium font-semibold text-foreground">
                   面试复盘（{detail.notes.length}）
                 </h4>
-              </div>
-
-              <form
-                onSubmit={handleAddNote}
-                className="space-y-3 border-b border-[rgba(38,33,24,0.09)] pb-4"
-              >
+              </CardHeader>
+              <CardBody className="space-y-4 px-5 pb-5 pt-1">
                 {noteError && <AlertBanner tone="error" message={noteError} />}
-                <div className="grid gap-2.5 sm:grid-cols-3">
-                  <input
-                    type="text"
-                    required
-                    value={roundName}
-                    onChange={(e) => setRoundName(e.target.value)}
-                    placeholder="轮次（如：技术一面）"
-                    className="paper-input px-3 py-1.5 text-xs sm:col-span-2"
-                  />
-                  <select
-                    value={selfRating}
-                    onChange={(e) => setSelfRating(e.target.value)}
-                    className="paper-input px-2 py-1.5 text-xs"
-                  >
-                    <option value="">自评</option>
-                    <option value="5">5 分 · 很好</option>
-                    <option value="4">4 分 · 较好</option>
-                    <option value="3">3 分 · 一般</option>
-                    <option value="2">2 分 · 欠佳</option>
-                    <option value="1">1 分 · 困难</option>
-                  </select>
-                </div>
-                <textarea
-                  required
-                  rows={3}
-                  value={notesText}
-                  onChange={(e) => setNotesText(e.target.value)}
-                  placeholder="记录面试官追问、卡壳点与后续补强计划..."
-                  className="paper-input w-full px-3 py-2 text-xs"
-                />
-                <input
-                  type="text"
-                  value={weakTopicsText}
-                  onChange={(e) => setWeakTopicsText(e.target.value)}
-                  placeholder="薄弱知识点（逗号分隔，如：JVM GC，Redis 集群）"
-                  className="paper-input w-full px-3 py-1.5 text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={savingNote}
-                  className="rounded-lg bg-[#22201c] px-3.5 py-1.5 text-xs font-medium text-[#f8f6f0] hover:bg-[#c96442] disabled:opacity-50"
-                >
-                  {savingNote ? '保存中...' : '保存复盘'}
-                </button>
-              </form>
 
-              {detail.notes.length === 0 ? (
-                <p className="text-xs text-[#857e72]">暂无面试复盘记录。</p>
-              ) : (
                 <div className="space-y-3">
-                  {detail.notes.map((note) => (
-                    <article
-                      key={note.id}
-                      className="rounded-lg border border-[rgba(38,33,24,0.1)] bg-[#fffefb] p-3 text-xs"
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <Input
+                      size="sm"
+                      variant="bordered"
+                      placeholder="轮次（如：技术一面）"
+                      className="sm:col-span-2"
+                      value={roundName}
+                      onValueChange={setRoundName}
+                    />
+                    <Select
+                      aria-label="面试自评"
+                      size="sm"
+                      variant="bordered"
+                      placeholder="自评"
+                      selectedKeys={selfRating ? [selfRating] : []}
+                      onSelectionChange={(keys) => {
+                        if (keys === 'all') {
+                          return;
+                        }
+                        const first = Array.from(keys)[0];
+                        setSelfRating(first !== undefined ? String(first) : '');
+                      }}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#171613]">{note.roundName}</span>
-                        <span className="text-[#857e72]">
-                          {note.selfRating !== null ? `自评 ${note.selfRating}/5 · ` : ''}
-                          {formatTimestamp(note.createdAt)}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 whitespace-pre-wrap text-[#3f3b34]">{note.notes}</p>
-                      {note.weakTopics.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {note.weakTopics.map((topic) => (
-                            <span
-                              key={topic}
-                              className="rounded bg-[rgba(201,100,66,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#9c4724]"
-                            >
-                              {topic}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </article>
-                  ))}
+                      {RATING_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.key}>{opt.label}</SelectItem>
+                      ))}
+                    </Select>
+                  </div>
+                  <Textarea
+                    size="sm"
+                    variant="bordered"
+                    minRows={3}
+                    placeholder="记录面试官追问、卡壳点与后续补强计划..."
+                    value={notesText}
+                    onValueChange={setNotesText}
+                  />
+                  <Input
+                    size="sm"
+                    variant="bordered"
+                    placeholder="薄弱知识点（逗号分隔，如：JVM GC，Redis 集群）"
+                    value={weakTopicsText}
+                    onValueChange={setWeakTopicsText}
+                  />
+                  <Button
+                    size="sm"
+                    color="primary"
+                    isLoading={savingNote}
+                    onPress={() => void handleAddNote()}
+                  >
+                    保存复盘
+                  </Button>
                 </div>
-              )}
-            </section>
+
+                <Divider />
+
+                {detail.notes.length === 0 ? (
+                  <p className="text-tiny text-default-400">暂无面试复盘记录。</p>
+                ) : (
+                  <div className="space-y-3">
+                    {detail.notes.map((note) => (
+                      <div
+                        key={note.id}
+                        className="rounded-xl border border-default-200 p-3 text-small"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">{note.roundName}</span>
+                          <span className="text-tiny text-default-400">
+                            {note.selfRating !== null ? `自评 ${note.selfRating}/5 · ` : ''}
+                            {formatTimestamp(note.createdAt)}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 whitespace-pre-wrap text-small text-default-700">
+                          {note.notes}
+                        </p>
+                        {note.weakTopics.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {note.weakTopics.map((topic) => (
+                              <Chip key={topic} size="sm" variant="flat" color="warning">
+                                {topic}
+                              </Chip>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardBody>
+            </Card>
           </div>
         </div>
       ) : null}

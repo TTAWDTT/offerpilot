@@ -1,4 +1,5 @@
-import { AlertTriangle, CheckCircle2, Loader2, X } from 'lucide-react';
+import { Button, Card, CardBody, Chip, Spinner } from '@heroui/react';
+import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import type { TrackedJob } from '../hooks/useJobPoller';
 import { AiModeBadge } from './AiModeBadge';
 
@@ -26,37 +27,39 @@ export function JobStatusStrip({ jobs, onDismiss }: JobStatusStripProps) {
         const isDone = job.status === 'COMPLETED';
         const isFailed = job.status === 'FAILED';
         return (
-          <div
-            key={job.jobId}
-            className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2 text-xs ${
-              isPending
-                ? 'border-[#b8743b]/30 bg-[#fbf4ea] text-[#5c3d1e]'
-                : isDone
-                  ? 'border-[#266341]/25 bg-[#edf6f0] text-[#1f5135]'
-                  : 'border-[#c96442]/35 bg-[#fbf0eb] text-[#7c3217]'
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              {isPending && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#b8743b]" />}
-              {isDone && <CheckCircle2 className="h-3.5 w-3.5 text-[#266341]" />}
-              {isFailed && <AlertTriangle className="h-3.5 w-3.5 text-[#c96442]" />}
-              <span className="font-medium">{job.label}</span>
-              <span className="rounded bg-white/80 px-1.5 py-0.5 text-[11px]">
-                {JOB_STATUS_LABELS[job.status]}
-              </span>
-              {job.createdCount !== null && <span>处理 {job.createdCount} 项</span>}
-              {job.aiMode && <AiModeBadge mode={job.aiMode} />}
-              {isFailed && job.errorSummary && <span>{job.errorSummary}</span>}
-            </div>
-            <button
-              type="button"
-              onClick={() => onDismiss(job.jobId)}
-              className="rounded p-1 opacity-60 hover:bg-black/5 hover:opacity-100"
-              aria-label="关闭任务提示"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <Card key={job.jobId} shadow="none" className="border border-default-200 bg-content1">
+            <CardBody className="flex flex-row flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-small">
+                {isPending && <Spinner size="sm" color="primary" />}
+                {isDone && <CheckCircle2 className="h-4 w-4 text-success" />}
+                {isFailed && <AlertTriangle className="h-4 w-4 text-danger" />}
+                <span className="font-medium text-foreground">{job.label}</span>
+                <Chip
+                  size="sm"
+                  variant="flat"
+                  color={isPending ? 'warning' : isDone ? 'success' : 'danger'}
+                >
+                  {JOB_STATUS_LABELS[job.status]}
+                </Chip>
+                {job.createdCount !== null && (
+                  <span className="text-tiny text-default-500">处理 {job.createdCount} 项</span>
+                )}
+                {job.aiMode && <AiModeBadge mode={job.aiMode} />}
+                {isFailed && job.errorSummary && (
+                  <span className="text-tiny text-danger">{job.errorSummary}</span>
+                )}
+              </div>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="light"
+                aria-label="关闭任务提示"
+                onPress={() => onDismiss(job.jobId)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </CardBody>
+          </Card>
         );
       })}
     </div>

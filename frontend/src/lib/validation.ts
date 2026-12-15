@@ -57,10 +57,12 @@ export const DOMESTIC_CITY_CHIPS: readonly CityChipOption[] = [
   { value: 'Remote', label: '远程' }
 ];
 
+export type HeroChipColor = 'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'danger';
+
 export interface StagePresentation {
   readonly label: string;
   readonly shortLabel: string;
-  readonly badgeClass: string;
+  readonly chipColor: HeroChipColor;
   readonly autoTriggersPrep: boolean;
 }
 
@@ -68,43 +70,43 @@ export const STAGE_PRESENTATION: Readonly<Record<ApplicationStage, StagePresenta
   SAVED: {
     label: '已收藏',
     shortLabel: '已收藏',
-    badgeClass: 'bg-[#ebe7dc] text-[#575249]',
+    chipColor: 'default',
     autoTriggersPrep: false
   },
   APPLIED: {
     label: '已投递',
     shortLabel: '已投递',
-    badgeClass: 'bg-[#e8eff6] text-[#2c527a]',
+    chipColor: 'primary',
     autoTriggersPrep: false
   },
   ONLINE_ASSESSMENT: {
     label: '笔试',
     shortLabel: '笔试',
-    badgeClass: 'bg-[#f6e6dc] text-[#9c4724]',
+    chipColor: 'warning',
     autoTriggersPrep: true
   },
   INTERVIEW_1: {
     label: '一面',
     shortLabel: '一面',
-    badgeClass: 'bg-[#f3e4d7] text-[#8f4c1c]',
+    chipColor: 'secondary',
     autoTriggersPrep: true
   },
   INTERVIEW_2: {
     label: '二面',
     shortLabel: '二面',
-    badgeClass: 'bg-[#efe1e8] text-[#7a3154]',
+    chipColor: 'secondary',
     autoTriggersPrep: true
   },
   OFFER: {
     label: 'Offer',
     shortLabel: 'Offer',
-    badgeClass: 'bg-[#e2f0e8] text-[#266341]',
+    chipColor: 'success',
     autoTriggersPrep: false
   },
   REJECTED: {
     label: '复盘归档',
     shortLabel: '归档',
-    badgeClass: 'bg-[#eae6df] text-[#6d665c]',
+    chipColor: 'default',
     autoTriggersPrep: false
   }
 };
