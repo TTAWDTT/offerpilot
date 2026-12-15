@@ -54,7 +54,7 @@ class RadarAdvisorTest {
 				""";
 		Files.writeString(directory.resolve("jobs.jsonl"), header + """
 				{"id":"a:1","sourceId":"a","title":"算法实习","organization":"Lab","cities":["北京"],
-				"applicationType":"INTERNSHIP","category":"算法","description":"用 Python 训练视觉模型。"}
+				"applicationType":"INTERNSHIP","graduateYear":2028,"category":"算法","description":"用 Python 训练视觉模型。"}
 				""".replace("\n", ""));
 		Files.writeString(directory.resolve("boards.jsonl"), header + """
 				{"id":"b:2","sourceId":"b","title":"后端开发","organization":"Tech","cities":["上海"],
@@ -99,6 +99,23 @@ class RadarAdvisorTest {
 				.andExpect(jsonPath("$.recommendations.length()").value(1))
 				.andExpect(jsonPath("$.recommendations[0].id").value(direct))
 				.andExpect(jsonPath("$.recommendations[0].gap").value("核实缓存实践"));
+	}
+
+	@Test
+	void keepsOriginalIdsAfterRemovingIncompatibleGraduationYears() throws Exception {
+		var student = new StudentProfile();
+		student.setFullName("Example");
+		student.setGraduationYear(2027);
+		student.setTargetRolesJson("[\"后端\"]");
+		when(profiles.findById("default")).thenReturn(Optional.of(student));
+		when(client.completeJson(anyString(), anyString())).thenAnswer(call -> {
+			assertThat(call.<String>getArgument(1)).contains("2027", "后端开发").doesNotContain("算法实习");
+			return """
+					{"recommendations":[{"index":1,"reason":"方向匹配","gap":"核实实习时间"}]}
+					""";
+		});
+		recommend(List.of(campus, direct)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.recommendations[0].id").value(direct));
 	}
 
 	@Test
