@@ -27,6 +27,12 @@
   4. Live browser verification on `vite preview` at `http://127.0.0.1:4173/` inspected all four tabs, the pinned student profile sidebar, and the Edit Profile, Import Resume, Paste Custom JD, and Add Card slide-over drawers with zero uncaught console errors.
 - **Stage 3 Member C commits.** Recorded on branch `feat/frontend-qa` and linked in PR #3 against `main`.
 
+## Coordination with Member D
+
+The team approved a fourth contributor and asked how to avoid duplicating Member C's integration work. On the shared baseline `7471953`, we reviewed the list and summary code in PR #5 (`4675254`) and assigned D a separate performance workload, regression tests and a narrowly scoped read-path change. Member C retains end-to-end QA and final packaging. D will record measurements in a separate log. The query estimate is a hypothesis.
+
+The handoff is in commit `b1cf3af`. On the documentation branch, `./backend/mvnw -f backend/pom.xml test` passed all four scaffold tests. `npm --prefix frontend ci --no-fund --no-audit` and `npm --prefix frontend run build` succeeded with the existing bundle-size warning. `git diff --cached --check` passed. We checked the four ownership rows, the roster placeholders and the links to the list implementation and its existing test.
+
 ## AI exchanges and team decisions
 
 All personal identifiers and credentials have been omitted.
