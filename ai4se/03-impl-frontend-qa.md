@@ -55,7 +55,13 @@ All personal identifiers and credentials have been omitted.
 - **AI output summary.** Live inspection caught that opening `Edit Profile & Bio` inside the sticky `ProfileSidebar` left the main search input painting above the drawer, because `position: sticky` created a lower stacking context than `<main>`. It also spotted a clipped placeholder in `ExperienceLibraryPage`.
 - **Team decision.** Revised. Moved `SlideOverModal` rendering into `document.body` through React `createPortal`, added backdrop click dismissal, aligned the `Discover & Match` header action row, and shortened the skill filter placeholder.
 
-### Exchange 5. Deferring cross-module backend E2E tests until Member A and B merge
+### Exchange 5. Simplifying layout density and localizing the UI into Chinese
+
+- **Prompt summary.** Review the rebuilt Warm Editorial Paper preview. The page still had repeated buttons, stacked offline banners above empty boxes, and English UI copy.
+- **AI output summary.** Removed duplicate `Sync` and `Edit Profile` buttons, moved demo and reset controls into the quiet footer links, merged offline notices into a single calm empty card per page, narrowed the profile sidebar to 268 px with a compact three-metric strip, and localized all visible labels, drawers, validation messages, and charts into concise Chinese.
+- **Team decision.** Accepted. The workspace now matches the uncluttered editorial feel while keeping all 28 OpenAPI operations wired and ready for backend integration.
+
+### Exchange 6. Deferring cross-module backend E2E tests until Member A and B merge
 
 - **Prompt summary.** Decide whether to commit backend E2E tests under `backend/src/test/java/edu/tongji/offerpilot/e2e/` on `feat/frontend-qa` before Member A and Member B land their REST controllers.
 - **AI output summary.** Adding E2E tests calling unimplemented endpoints now would fail `./backend/mvnw test` and break GitHub Actions CI, violating `AGENTS.md` Rule 7.

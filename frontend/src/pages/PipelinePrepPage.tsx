@@ -61,7 +61,8 @@ export function PipelinePrepPage({
 }: PipelinePrepPageProps) {
   const [applications, setApplications] = useState<readonly ApplicationSummaryResponse[]>([]);
   const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
-  const [boardNotice, setBoardNotice] = useState<string | null>(null);
+  const [offlineMode, setOfflineMode] = useState<boolean>(false);
+  const [boardError, setBoardError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<ConflictState>({ kind: 'idle' });
   const [movingId, setMovingId] = useState<number | null>(null);
 
@@ -79,20 +80,17 @@ export function PipelinePrepPage({
 
   const loadBoard = useCallback(async () => {
     setLoadingBoard(true);
-    setBoardNotice(null);
+    setBoardError(null);
     try {
       const data = await listApplications();
       setApplications(data);
+      setOfflineMode(false);
       if (selectedApplicationId === null && data.length > 0 && data[0]) {
         onSelectApplication(data[0].id);
       }
-    } catch (err) {
+    } catch {
       setApplications([]);
-      setBoardNotice(
-        err instanceof Error
-          ? err.message
-          : 'Connect the OfferPilot backend on port 8080 to manage your application pipeline.'
-      );
+      setOfflineMode(true);
     } finally {
       setLoadingBoard(false);
     }
@@ -106,7 +104,7 @@ export function PipelinePrepPage({
       setDetail(data);
     } catch (err) {
       setDetail(null);
-      setDetailError(err instanceof Error ? err.message : 'Failed to load application detail.');
+      setDetailError(err instanceof Error ? err.message : '加载岗位详情失败。');
     } finally {
       setLoadingDetail(false);
     }
@@ -127,7 +125,7 @@ export function PipelinePrepPage({
   const handleStageChange = async (app: ApplicationSummaryResponse, nextStage: ApplicationStage) => {
     setMovingId(app.id);
     setConflict({ kind: 'idle' });
-    setBoardNotice(null);
+    setBoardError(null);
     try {
       const result = await updateApplicationStage(app.id, {
         stage: nextStage,
@@ -144,7 +142,7 @@ export function PipelinePrepPage({
         onTrackJob(
           result.prepJobId,
           'INTERVIEW_PREP',
-          `Preparing ${STAGE_PRESENTATION[nextStage].label} questions for ${app.organization}`,
+          `正在为 ${app.organization} 生成${STAGE_PRESENTATION[nextStage].label}高频题包`,
           (jobResult) => {
             if (jobResult.status === 'COMPLETED') {
               void loadBoard();
@@ -160,10 +158,10 @@ export function PipelinePrepPage({
       if (err instanceof ApiClientError && err.status === 409) {
         setConflict({
           kind: 'conflict',
-          message: `${app.targetTitle} was updated elsewhere (stale version ${app.version}). Reload to see the latest stage.`
+          message: `${app.targetTitle} 已在其他页面更新（版本 v${app.version} 过期），请刷新后重试。`
         });
       } else {
-        setBoardNotice(err instanceof Error ? err.message : 'Failed to update stage.');
+        setBoardError(err instanceof Error ? err.message : '更新进度失败。');
       }
     } finally {
       setMovingId(null);
@@ -203,7 +201,7 @@ export function PipelinePrepPage({
       await loadDetail(detail.id);
       onDataChanged();
     } catch (err) {
-      setNoteError(err instanceof Error ? err.message : 'Failed to save interview retrospective.');
+      setNoteError(err instanceof Error ? err.message : '保存复盘失败。');
     } finally {
       setSavingNote(false);
     }
@@ -217,7 +215,7 @@ export function PipelinePrepPage({
       await loadBoard();
       onDataChanged();
     } catch (err) {
-      setDetailError(err instanceof Error ? err.message : 'Failed to delete application.');
+      setDetailError(err instanceof Error ? err.message : '删除投递记录失败。');
     }
   };
 
@@ -226,9 +224,9 @@ export function PipelinePrepPage({
       {conflict.kind === 'conflict' && (
         <AlertBanner
           tone="warning"
-          title="Optimistic Lock Conflict (HTTP 409)"
+          title="进度冲突（HTTP 409）"
           message={conflict.message}
-          actionLabel="Reload Latest State"
+          actionLabel="刷新最新状态"
           onAction={() => {
             setConflict({ kind: 'idle' });
             void loadBoard();
@@ -239,32 +237,32 @@ export function PipelinePrepPage({
         />
       )}
 
-      {boardNotice && (
-        <AlertBanner
-          tone="info"
-          message={boardNotice}
-          actionLabel="Retry"
-          onAction={() => void loadBoard()}
-        />
+      {boardError && (
+        <AlertBanner tone="error" message={boardError} onDismiss={() => setBoardError(null)} />
       )}
 
       <section className="paper-card p-5">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="font-editorial text-[22px] font-semibold leading-tight text-[#171613]">
-              Application Pipeline &amp; Interview Prep
-            </h2>
-            <p className="mt-1 text-xs text-[#6a5e52]">
-              Moving a role into Online Assessment, Interview 1, or Interview 2 automatically prepares a tailored question pack in the background.
-            </p>
-          </div>
-          <span className="rounded-md bg-[rgba(38,33,24,0.055)] px-2.5 py-1 text-[11px] font-medium text-[#6a5e52]">
-            Version-guarded updates
-          </span>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-editorial text-xl font-semibold text-[#171613]">投递看板</h2>
+          <p className="text-xs text-[#857e72]">进入笔试、一面或二面时自动推送专属面试题</p>
         </div>
 
         {loadingBoard ? (
-          <p className="mt-6 text-sm text-[#6a5e52]">Loading pipeline board...</p>
+          <p className="mt-6 text-xs text-[#857e72]">正在加载看板...</p>
+        ) : offlineMode ? (
+          <div className="py-10 text-center">
+            <p className="font-editorial text-base font-semibold text-[#171613]">后端服务尚未连接</p>
+            <p className="mt-1.5 text-xs text-[#6a5e52]">
+              启动 8080 端口后端后，即可管理各阶段进度并自动生成面试题包。
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadBoard()}
+              className="mt-3 text-xs font-medium text-[#9c4724] hover:underline"
+            >
+              重新连接
+            </button>
+          </div>
         ) : (
           <div className="mt-4 flex gap-3 overflow-x-auto pb-2">
             {ALL_STAGES.map((stage) => {
@@ -273,21 +271,18 @@ export function PipelinePrepPage({
               return (
                 <div
                   key={stage}
-                  className="flex w-[195px] shrink-0 flex-col rounded-lg border border-[rgba(38,33,24,0.1)] bg-[rgba(38,33,24,0.03)] p-2.5"
+                  className="flex w-[184px] shrink-0 flex-col rounded-lg border border-[rgba(38,33,24,0.09)] bg-[rgba(38,33,24,0.03)] p-2.5"
                 >
                   <div className="mb-2 flex items-center justify-between gap-1">
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
                       {meta.shortLabel}
                     </span>
-                    <span className="text-xs font-medium text-[#6a5e52]">{stageApps.length}</span>
+                    <span className="text-xs text-[#857e72]">{stageApps.length}</span>
                   </div>
-                  {meta.autoTriggersPrep && (
-                    <p className="mb-2 text-[10px] font-medium text-[#9c4724]">Auto-generates prep pack</p>
-                  )}
 
                   <div className="space-y-2">
                     {stageApps.length === 0 ? (
-                      <p className="py-5 text-center text-[11px] text-[#857e72]">No roles</p>
+                      <p className="py-5 text-center text-[11px] text-[#857e72]">空</p>
                     ) : (
                       stageApps.map((app) => {
                         const isSelected = app.id === selectedApplicationId;
@@ -297,7 +292,7 @@ export function PipelinePrepPage({
                             className={`rounded-lg border bg-[#fcfbf8] p-2.5 text-xs transition ${
                               isSelected
                                 ? 'border-[#c96442] ring-1 ring-[#c96442]/30'
-                                : 'border-[rgba(38,33,24,0.11)] hover:border-[#c96442]/45'
+                                : 'border-[rgba(38,33,24,0.1)] hover:border-[#c96442]/45'
                             }`}
                           >
                             <button
@@ -309,16 +304,16 @@ export function PipelinePrepPage({
                               <p className="text-[11px] text-[#6a5e52]">{app.organization}</p>
                               <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[#575249]">
                                 <span className="rounded bg-[rgba(38,33,24,0.06)] px-1.5 py-0.5 font-medium">
-                                  Match {app.latestMatchScore === null ? '--' : `${app.latestMatchScore}%`}
+                                  匹配 {app.latestMatchScore === null ? '--' : `${app.latestMatchScore}%`}
                                 </span>
-                                <span>Prep {app.prepPackCount}</span>
-                                <span>Notes {app.noteCount}</span>
+                                <span>题包 {app.prepPackCount}</span>
+                                <span>复盘 {app.noteCount}</span>
                               </div>
                             </button>
 
                             <div className="mt-2 border-t border-[rgba(38,33,24,0.08)] pt-2">
                               <select
-                                aria-label={`Move ${app.targetTitle} stage`}
+                                aria-label={`调整 ${app.targetTitle} 阶段`}
                                 value={app.stage}
                                 disabled={movingId === app.id}
                                 onChange={(e) => {
@@ -331,7 +326,7 @@ export function PipelinePrepPage({
                               >
                                 {ALL_STAGES.map((optionStage) => (
                                   <option key={optionStage} value={optionStage}>
-                                    Move: {STAGE_PRESENTATION[optionStage].label}
+                                    移至：{STAGE_PRESENTATION[optionStage].label}
                                   </option>
                                 ))}
                               </select>
@@ -351,9 +346,7 @@ export function PipelinePrepPage({
       {detailError && <AlertBanner tone="error" message={detailError} />}
 
       {loadingDetail ? (
-        <div className="paper-card p-8 text-center text-sm text-[#6a5e52]">
-          Loading application detail...
-        </div>
+        <div className="paper-card py-10 text-center text-xs text-[#857e72]">正在加载岗位详情...</div>
       ) : detail ? (
         <div className="grid gap-5 lg:grid-cols-12">
           <section className="paper-card space-y-4 p-5 lg:col-span-7">
@@ -370,7 +363,7 @@ export function PipelinePrepPage({
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-[#6a5e52]">
-                  {detail.organization} · {APPLICATION_TYPE_LABELS[detail.applicationType]} · v{detail.version}
+                  {detail.organization} · {APPLICATION_TYPE_LABELS[detail.applicationType]}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -379,7 +372,7 @@ export function PipelinePrepPage({
                   onClick={() => onOpenInMatch(detail.id)}
                   className="rounded-lg border border-[rgba(38,33,24,0.16)] bg-[#fcfbf8] px-3 py-1.5 text-xs font-medium text-[#3f3b34] hover:border-[#c96442]/50"
                 >
-                  View Tailored Resume
+                  查看定制简历
                 </button>
                 <button
                   type="button"
@@ -387,7 +380,7 @@ export function PipelinePrepPage({
                   className="inline-flex items-center gap-1 rounded-lg border border-[#c96442]/30 px-2.5 py-1.5 text-xs font-medium text-[#9c4724] hover:bg-[#fbf0eb]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete</span>
+                  <span>删除</span>
                 </button>
               </div>
             </div>
@@ -395,7 +388,7 @@ export function PipelinePrepPage({
             {detail.stage === 'REJECTED' && (
               <AlertBanner
                 tone="info"
-                message="Closed for review. Capture weak topics on the right to focus your next preparation cycle."
+                message="已归档复盘，可在右侧记下薄弱知识点供后续复习。"
               />
             )}
 
@@ -403,13 +396,13 @@ export function PipelinePrepPage({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[#c96442]" />
                 <h4 className="font-editorial text-base font-semibold text-[#171613]">
-                  Interview Prep Packs ({detail.prepPacks.length})
+                  专属面试题包（{detail.prepPacks.length}）
                 </h4>
               </div>
 
               {detail.prepPacks.length === 0 ? (
                 <p className="mt-2 rounded-lg border border-dashed border-[rgba(38,33,24,0.16)] p-4 text-xs text-[#6a5e52]">
-                  No prep pack generated yet. Move this role into Online Assessment, Interview 1, or Interview 2 to trigger automatic question generation.
+                  暂未生成面试题。将该岗位移至“笔试”“一面”或“二面”后会自动生成。
                 </p>
               ) : (
                 <div className="mt-3 space-y-4">
@@ -461,11 +454,11 @@ export function PipelinePrepPage({
                               {expanded && (
                                 <div className="space-y-2 border-t border-[rgba(38,33,24,0.08)] px-3 py-2.5 text-xs text-[#575249]">
                                   <p>
-                                    <span className="font-semibold text-[#171613]">Why asked: </span>
+                                    <span className="font-semibold text-[#171613]">考察点：</span>
                                     {item.rationale}
                                   </p>
                                   <p>
-                                    <span className="font-semibold text-[#171613]">Suggested approach: </span>
+                                    <span className="font-semibold text-[#171613]">作答思路：</span>
                                     {item.suggestedApproach}
                                   </p>
                                 </div>
@@ -485,9 +478,7 @@ export function PipelinePrepPage({
             <section className="paper-card p-5">
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-[#6a5e52]" />
-                <h4 className="font-editorial text-base font-semibold text-[#171613]">
-                  Stage History
-                </h4>
+                <h4 className="font-editorial text-base font-semibold text-[#171613]">进度记录</h4>
               </div>
               <ol className="mt-3 space-y-2 text-xs">
                 {detail.stageHistory.map((entry) => (
@@ -496,7 +487,7 @@ export function PipelinePrepPage({
                     className="flex items-center justify-between rounded-md bg-[rgba(38,33,24,0.04)] px-3 py-2"
                   >
                     <span className="font-medium text-[#171613]">
-                      {entry.fromStage ? `${STAGE_PRESENTATION[entry.fromStage].label} -> ` : 'Created: '}
+                      {entry.fromStage ? `${STAGE_PRESENTATION[entry.fromStage].label} → ` : '创建：'}
                       {STAGE_PRESENTATION[entry.toStage].label}
                     </span>
                     <span className="text-[#857e72]">{formatTimestamp(entry.changedAt)}</span>
@@ -509,7 +500,7 @@ export function PipelinePrepPage({
               <div className="flex items-center gap-2">
                 <MessageSquarePlus className="h-4 w-4 text-[#6a5e52]" />
                 <h4 className="font-editorial text-base font-semibold text-[#171613]">
-                  Interview Retrospectives ({detail.notes.length})
+                  面试复盘（{detail.notes.length}）
                 </h4>
               </div>
 
@@ -524,7 +515,7 @@ export function PipelinePrepPage({
                     required
                     value={roundName}
                     onChange={(e) => setRoundName(e.target.value)}
-                    placeholder="Round (e.g. Technical 1)"
+                    placeholder="轮次（如：技术一面）"
                     className="paper-input px-3 py-1.5 text-xs sm:col-span-2"
                   />
                   <select
@@ -532,12 +523,12 @@ export function PipelinePrepPage({
                     onChange={(e) => setSelfRating(e.target.value)}
                     className="paper-input px-2 py-1.5 text-xs"
                   >
-                    <option value="">Rating</option>
-                    <option value="5">5 - Strong</option>
-                    <option value="4">4 - Good</option>
-                    <option value="3">3 - Fair</option>
-                    <option value="2">2 - Needs work</option>
-                    <option value="1">1 - Tough</option>
+                    <option value="">自评</option>
+                    <option value="5">5 分 · 很好</option>
+                    <option value="4">4 分 · 较好</option>
+                    <option value="3">3 分 · 一般</option>
+                    <option value="2">2 分 · 欠佳</option>
+                    <option value="1">1 分 · 困难</option>
                   </select>
                 </div>
                 <textarea
@@ -545,14 +536,14 @@ export function PipelinePrepPage({
                   rows={3}
                   value={notesText}
                   onChange={(e) => setNotesText(e.target.value)}
-                  placeholder="Record questions asked, follow-up probes, and what to sharpen next..."
+                  placeholder="记录面试官追问、卡壳点与后续补强计划..."
                   className="paper-input w-full px-3 py-2 text-xs"
                 />
                 <input
                   type="text"
                   value={weakTopicsText}
                   onChange={(e) => setWeakTopicsText(e.target.value)}
-                  placeholder="Weak topics (comma-separated, e.g. JVM GC, Redis Cluster)"
+                  placeholder="薄弱知识点（逗号分隔，如：JVM GC，Redis 集群）"
                   className="paper-input w-full px-3 py-1.5 text-xs"
                 />
                 <button
@@ -560,12 +551,12 @@ export function PipelinePrepPage({
                   disabled={savingNote}
                   className="rounded-lg bg-[#22201c] px-3.5 py-1.5 text-xs font-medium text-[#f8f6f0] hover:bg-[#c96442] disabled:opacity-50"
                 >
-                  {savingNote ? 'Saving...' : 'Save Retrospective'}
+                  {savingNote ? '保存中...' : '保存复盘'}
                 </button>
               </form>
 
               {detail.notes.length === 0 ? (
-                <p className="text-xs text-[#6a5e52]">No interview notes recorded yet.</p>
+                <p className="text-xs text-[#857e72]">暂无面试复盘记录。</p>
               ) : (
                 <div className="space-y-3">
                   {detail.notes.map((note) => (
@@ -576,7 +567,7 @@ export function PipelinePrepPage({
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[#171613]">{note.roundName}</span>
                         <span className="text-[#857e72]">
-                          {note.selfRating !== null ? `Rating ${note.selfRating}/5 · ` : ''}
+                          {note.selfRating !== null ? `自评 ${note.selfRating}/5 · ` : ''}
                           {formatTimestamp(note.createdAt)}
                         </span>
                       </div>
@@ -600,11 +591,7 @@ export function PipelinePrepPage({
             </section>
           </div>
         </div>
-      ) : (
-        <div className="paper-card border-dashed p-10 text-center text-sm text-[#6a5e52]">
-          Select a role from the pipeline board above to inspect stage history, generated interview prep packs, and retrospectives.
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -44,18 +44,18 @@ export function ResumeImportModal({
     try {
       const accepted = await enqueueResumeTextParse({
         rawText: resumeText.trim(),
-        sourceLabel: resumeLabel.trim() || 'Pasted Resume'
+        sourceLabel: resumeLabel.trim() || '粘贴简历'
       });
       setResumeText('');
       setResumeLabel('');
-      onTrackJob(accepted.jobId, accepted.jobType, 'Parsing pasted resume into cards', (result) => {
+      onTrackJob(accepted.jobId, accepted.jobType, '正在拆解简历为经历卡片', (result) => {
         if (result.status === 'COMPLETED') {
           onImported();
         }
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start resume parsing.');
+      setError(err instanceof Error ? err.message : '提交简历解析失败。');
     } finally {
       setSubmitting(false);
     }
@@ -64,7 +64,7 @@ export function ResumeImportModal({
   const handlePdfImport = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedPdf) {
-      setError('Select a PDF file first.');
+      setError('请先选择一个 PDF 文件。');
       return;
     }
     const validationError = validateResumePdf(selectedPdf);
@@ -79,14 +79,14 @@ export function ResumeImportModal({
       const accepted = await enqueueResumePdfParse(selectedPdf);
       const filename = selectedPdf.name;
       setSelectedPdf(null);
-      onTrackJob(accepted.jobId, accepted.jobType, `Parsing ${filename} into cards`, (result) => {
+      onTrackJob(accepted.jobId, accepted.jobType, `正在解析 ${filename}`, (result) => {
         if (result.status === 'COMPLETED') {
           onImported();
         }
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload PDF resume.');
+      setError(err instanceof Error ? err.message : '上传 PDF 简历失败。');
     } finally {
       setSubmitting(false);
     }
@@ -95,8 +95,8 @@ export function ResumeImportModal({
   return (
     <SlideOverModal
       open={open}
-      title="Import Resume"
-      subtitle="Upload an existing PDF or paste plain text. OfferPilot splits it into structured experience cards in the background."
+      title="导入已有简历"
+      subtitle="粘贴简历文本或上传 PDF，系统会在后台自动拆分为结构化经历卡片。"
       onClose={onClose}
     >
       <div className="space-y-4">
@@ -113,7 +113,7 @@ export function ResumeImportModal({
                 : 'text-[#575249] hover:text-[#171613]'
             }`}
           >
-            Paste Text
+            粘贴文本
           </button>
           <button
             type="button"
@@ -127,7 +127,7 @@ export function ResumeImportModal({
                 : 'text-[#575249] hover:text-[#171613]'
             }`}
           >
-            Upload PDF (max 5 MB)
+            上传 PDF（5 MB 内）
           </button>
         </div>
 
@@ -136,12 +136,12 @@ export function ResumeImportModal({
         {importMode === 'text' ? (
           <form onSubmit={handleTextImport} className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-[#575249]">Source Label (optional)</label>
+              <label className="block text-xs font-medium text-[#575249]">来源备注（选填）</label>
               <input
                 type="text"
                 value={resumeLabel}
                 onChange={(e) => setResumeLabel(e.target.value)}
-                placeholder="Fall 2026 CV"
+                placeholder="例如：2026 秋招简历"
                 maxLength={120}
                 className="paper-input mt-1 w-full px-3 py-2 text-sm"
               />
@@ -149,14 +149,14 @@ export function ResumeImportModal({
 
             <div>
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-medium text-[#575249]">Resume Text *</label>
-                <span className="text-[11px] text-[#857e72]">20 to 30,000 characters</span>
+                <label className="block text-xs font-medium text-[#575249]">简历正文 *</label>
+                <span className="text-[11px] text-[#857e72]">20 至 30,000 字</span>
               </div>
               <textarea
                 rows={8}
                 value={resumeText}
                 onChange={(e) => setResumeText(e.target.value)}
-                placeholder="Paste your internships, projects, research, and technical skills here..."
+                placeholder="粘贴项目、实习、科研经历与技能清单..."
                 className="paper-input mt-1 w-full px-3 py-2 text-sm"
               />
             </div>
@@ -167,7 +167,7 @@ export function ResumeImportModal({
                 onClick={onClose}
                 className="rounded-lg border border-[rgba(38,33,24,0.16)] px-4 py-2 text-sm font-medium text-[#575249] hover:bg-[rgba(38,33,24,0.05)]"
               >
-                Cancel
+                取消
               </button>
               <button
                 type="submit"
@@ -175,7 +175,7 @@ export function ResumeImportModal({
                 className="inline-flex items-center gap-2 rounded-lg bg-[#22201c] px-4 py-2 text-sm font-medium text-[#f8f6f0] hover:bg-[#c96442] disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
-                <span>{submitting ? 'Starting Parse...' : 'Parse into Cards'}</span>
+                <span>{submitting ? '提交中...' : '开始拆解'}</span>
               </button>
             </div>
           </form>
@@ -186,9 +186,9 @@ export function ResumeImportModal({
               <span className="font-medium text-[#171613]">
                 {selectedPdf
                   ? `${selectedPdf.name} (${Math.round(selectedPdf.size / 1024)} KB)`
-                  : 'Choose a PDF resume file'}
+                  : '点击选择 PDF 简历文件'}
               </span>
-              <span className="text-xs text-[#857e72]">Max 5 MB · Extracted facts stay grounded in your document</span>
+              <span className="text-xs text-[#857e72]">支持 5 MB 以内，仅提取简历中的真实经历</span>
               <input
                 type="file"
                 accept="application/pdf,.pdf"
@@ -206,7 +206,7 @@ export function ResumeImportModal({
                 onClick={onClose}
                 className="rounded-lg border border-[rgba(38,33,24,0.16)] px-4 py-2 text-sm font-medium text-[#575249] hover:bg-[rgba(38,33,24,0.05)]"
               >
-                Cancel
+                取消
               </button>
               <button
                 type="submit"
@@ -214,7 +214,7 @@ export function ResumeImportModal({
                 className="inline-flex items-center gap-2 rounded-lg bg-[#22201c] px-4 py-2 text-sm font-medium text-[#f8f6f0] hover:bg-[#c96442] disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
-                <span>{submitting ? 'Uploading...' : 'Upload & Parse PDF'}</span>
+                <span>{submitting ? '上传中...' : '上传并拆解'}</span>
               </button>
             </div>
           </form>

@@ -79,7 +79,8 @@ export function JdMatchPage({
   const [applications, setApplications] = useState<readonly ApplicationSummaryResponse[]>([]);
   const [experiences, setExperiences] = useState<readonly ExperienceCardResponse[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [poolNotice, setPoolNotice] = useState<string | null>(null);
+  const [offlineMode, setOfflineMode] = useState<boolean>(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [cityFilter, setCityFilter] = useState<string>('All');
   const [sourceFilter, setSourceFilter] = useState<JobPoolSource | 'ALL'>('ALL');
@@ -112,7 +113,7 @@ export function JdMatchPage({
 
   const loadWorkspaceData = useCallback(async () => {
     setLoading(true);
-    setPoolNotice(null);
+    setActionError(null);
 
     const [recsRes, appsRes, expRes] = await Promise.allSettled([
       listJobRecommendations({
@@ -131,18 +132,7 @@ export function JdMatchPage({
     setRecommendations(nextRecs);
     setApplications(nextApps);
     setExperiences(nextCards);
-
-    if (recsRes.status === 'rejected' && appsRes.status === 'rejected') {
-      setPoolNotice(
-        'Connect the OfferPilot backend on port 8080 to load live domestic tech roles, auto-ranked match scores, and tailored resumes.'
-      );
-    } else if (recsRes.status === 'rejected') {
-      setPoolNotice(
-        recsRes.reason instanceof Error
-          ? recsRes.reason.message
-          : 'Domestic tech job feed is temporarily unavailable.'
-      );
-    }
+    setOfflineMode(recsRes.status === 'rejected' && appsRes.status === 'rejected');
 
     setStudioFocus((prev) => {
       if (prev.kind === 'application' && nextApps.some((a) => a.id === prev.applicationId)) {
@@ -191,11 +181,9 @@ export function JdMatchPage({
     } catch (err) {
       setMatchReport(null);
       if (err instanceof ApiClientError && err.status === 404) {
-        setReportNotice(
-          'Tailored resume is still generating in the background. Wait a moment or click Re-run Match.'
-        );
+        setReportNotice('定制简历正在后台生成中，请稍候或点击重新匹配。');
       } else {
-        setReportNotice(err instanceof Error ? err.message : 'Could not fetch match report.');
+        setReportNotice(err instanceof Error ? err.message : '读取匹配报告失败。');
       }
     } finally {
       setLoadingReport(false);
@@ -217,13 +205,13 @@ export function JdMatchPage({
 
   const handleSyncDomesticPool = async () => {
     setSyncingPool(true);
-    setPoolNotice(null);
+    setActionError(null);
     try {
       const accepted = await syncDomesticJobPool(true);
       onTrackJob(
         accepted.jobId,
         accepted.jobType,
-        'Syncing V2EX, RubyChina, and China campus tech roles',
+        '正在同步 V2EX、RubyChina 与国内校招岗位',
         (result) => {
           if (result.status === 'COMPLETED') {
             void loadWorkspaceData();
@@ -232,7 +220,7 @@ export function JdMatchPage({
         }
       );
     } catch (err) {
-      setPoolNotice(err instanceof Error ? err.message : 'Failed to start domestic job sync.');
+      setActionError(err instanceof Error ? err.message : '同步岗位失败，请先启动后端服务。');
     } finally {
       setSyncingPool(false);
     }
@@ -240,7 +228,7 @@ export function JdMatchPage({
 
   const handleTrackPoolItem = async (item: JobPoolRecommendationResponse) => {
     setTrackingPoolId(item.id);
-    setPoolNotice(null);
+    setActionError(null);
     try {
       const created = await trackJobPoolItem(item.id, { initialStage: 'SAVED', topN: 3 });
       onSelectApplication(created.application.id);
@@ -250,7 +238,7 @@ export function JdMatchPage({
       onTrackJob(
         created.matchJobId,
         'JD_MATCH',
-        `Tailoring resume for ${created.application.organization} · ${created.application.targetTitle}`,
+        `正在为 ${created.application.organization} 生成定制简历`,
         (result) => {
           if (result.status === 'COMPLETED') {
             void loadWorkspaceData();
@@ -260,7 +248,7 @@ export function JdMatchPage({
         }
       );
     } catch (err) {
-      setPoolNotice(err instanceof Error ? err.message : 'Failed to track domestic job item.');
+      setActionError(err instanceof Error ? err.message : '加入看板失败。');
     } finally {
       setTrackingPoolId(null);
     }
@@ -302,7 +290,7 @@ export function JdMatchPage({
       onTrackJob(
         created.matchJobId,
         'JD_MATCH',
-        `Matching ${created.application.targetTitle} (${created.application.organization})`,
+        `正在匹配 ${created.application.organization} · ${created.application.targetTitle}`,
         (result) => {
           if (result.status === 'COMPLETED') {
             void loadWorkspaceData();
@@ -312,7 +300,7 @@ export function JdMatchPage({
         }
       );
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Failed to create application.');
+      setCreateError(err instanceof Error ? err.message : '创建岗位失败。');
     } finally {
       setCreating(false);
     }
@@ -327,7 +315,7 @@ export function JdMatchPage({
     try {
       const accepted = await rerunMatch(activeApplicationId, rerunTopN);
       const targetId = activeApplicationId;
-      onTrackJob(accepted.jobId, accepted.jobType, `Re-running match (Top ${rerunTopN})`, (result) => {
+      onTrackJob(accepted.jobId, accepted.jobType, `重新匹配 Top ${rerunTopN} 段经历`, (result) => {
         if (result.status === 'COMPLETED') {
           void loadWorkspaceData();
           void loadReport(targetId);
@@ -335,7 +323,7 @@ export function JdMatchPage({
         }
       });
     } catch (err) {
-      setReportNotice(err instanceof Error ? err.message : 'Failed to re-run match.');
+      setReportNotice(err instanceof Error ? err.message : '重新匹配失败。');
     } finally {
       setRerunning(false);
     }
@@ -350,7 +338,7 @@ export function JdMatchPage({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      setReportNotice('Clipboard permission denied. Use Download .md instead.');
+      setReportNotice('无法写入剪贴板，请直接下载 .md 文件。');
     }
   };
 
@@ -366,17 +354,10 @@ export function JdMatchPage({
 
   return (
     <div className="space-y-5">
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-editorial text-[22px] font-semibold leading-tight text-[#171613]">
-              Recommended Domestic Tech Roles
-            </h2>
-            <p className="mt-1 text-xs text-[#6a5e52]">
-              Ranked against your bio &amp; {experiences.length} cards · China Campus, V2EX, RubyChina
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <section className="space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-editorial text-xl font-semibold text-[#171613]">国内技术岗推荐</h2>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleSyncDomesticPool()}
@@ -384,7 +365,7 @@ export function JdMatchPage({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(38,33,24,0.14)] bg-[#fcfbf8] px-3 py-1.5 text-xs font-medium text-[#3f3b34] transition hover:border-[#c96442]/50 hover:text-[#171613] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncingPool ? 'animate-spin' : ''}`} />
-              <span>{syncingPool ? 'Syncing...' : 'Sync Domestic Jobs'}</span>
+              <span>{syncingPool ? '同步中...' : '同步岗位'}</span>
             </button>
             <button
               type="button"
@@ -392,38 +373,38 @@ export function JdMatchPage({
                 setCreateError(null);
                 setCustomModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-3.5 py-1.5 text-xs font-semibold text-[#f8f6f0] transition hover:bg-[#c96442]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-3 py-1.5 text-xs font-medium text-[#f8f6f0] transition hover:bg-[#c96442]"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Paste Custom JD</span>
+              <span>贴入 JD</span>
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {DOMESTIC_CITY_CHIPS.map((city) => {
-              const active = cityFilter === city;
+              const active = cityFilter === city.value;
               return (
                 <button
-                  key={city}
+                  key={city.value}
                   type="button"
-                  onClick={() => setCityFilter(city)}
+                  onClick={() => setCityFilter(city.value)}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     active
                       ? 'bg-[#266341]/15 text-[#266341] ring-1 ring-[#266341]/25'
-                      : 'bg-[rgba(38,33,24,0.055)] text-[#575249] hover:bg-[rgba(38,33,24,0.1)] hover:text-[#171613]'
+                      : 'bg-[rgba(38,33,24,0.05)] text-[#575249] hover:bg-[rgba(38,33,24,0.09)] hover:text-[#171613]'
                   }`}
                 >
-                  {city}
+                  {city.label}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <select
-              aria-label="Filter by job source"
+              aria-label="筛选岗位来源"
               value={sourceFilter}
               onChange={(e) => {
                 if (e.target.value === 'ALL') {
@@ -437,7 +418,7 @@ export function JdMatchPage({
               }}
               className="paper-input px-2.5 py-1.5 text-xs"
             >
-              <option value="ALL">All Sources</option>
+              <option value="ALL">全部来源</option>
               {ALL_JOB_SOURCES.map((source) => (
                 <option key={source} value={source}>
                   {JOB_SOURCE_LABELS[source]}
@@ -451,44 +432,38 @@ export function JdMatchPage({
                 type="text"
                 value={queryFilter}
                 onChange={(e) => setQueryFilter(e.target.value)}
-                placeholder="Filter role or skill..."
-                className="paper-input py-1.5 pl-8 pr-3 text-xs"
+                placeholder="搜公司或技能"
+                className="paper-input w-40 py-1.5 pl-8 pr-3 text-xs"
               />
             </div>
           </div>
         </div>
 
-        {poolNotice && <AlertBanner tone="info" message={poolNotice} />}
+        {actionError && (
+          <AlertBanner tone="error" message={actionError} onDismiss={() => setActionError(null)} />
+        )}
 
         {loading ? (
-          <div className="paper-card p-8 text-center text-sm text-[#6a5e52]">
-            Loading domestic tech recommendations...
-          </div>
+          <div className="paper-card py-12 text-center text-xs text-[#857e72]">正在加载岗位...</div>
         ) : recommendations.length === 0 ? (
-          <div className="paper-card border-dashed p-8 text-center">
+          <div className="paper-card py-12 text-center">
             <p className="font-editorial text-base font-semibold text-[#171613]">
-              No matching domestic tech roles yet
+              {offlineMode ? '后端服务尚未连接' : '暂无符合条件的岗位'}
             </p>
             <p className="mt-1.5 text-xs text-[#6a5e52]">
-              Click Sync Domestic Jobs to fetch live V2EX, RubyChina, and China campus postings, or paste any custom JD directly.
+              {offlineMode
+                ? '启动 8080 端口后端后，即可自动同步国内技术岗并生成匹配分析。'
+                : '点右上角“同步岗位”拉取 V2EX、RubyChina 与校招岗位，或直接“贴入 JD”。'}
             </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {offlineMode && (
               <button
                 type="button"
-                onClick={() => void handleSyncDomesticPool()}
-                disabled={syncingPool}
-                className="rounded-lg bg-[#22201c] px-3.5 py-1.5 text-xs font-medium text-[#f8f6f0] hover:bg-[#c96442]"
+                onClick={() => void loadWorkspaceData()}
+                className="mt-3 text-xs font-medium text-[#9c4724] hover:underline"
               >
-                Sync Domestic Jobs
+                重新连接
               </button>
-              <button
-                type="button"
-                onClick={() => setCustomModalOpen(true)}
-                className="rounded-lg border border-[rgba(38,33,24,0.16)] bg-[#fcfbf8] px-3.5 py-1.5 text-xs font-medium text-[#3f3b34] hover:border-[#c96442]/50"
-              >
-                Paste Custom JD
-              </button>
-            </div>
+            )}
           </div>
         ) : (
           <div className="grid gap-3.5 md:grid-cols-2">
@@ -528,20 +503,20 @@ export function JdMatchPage({
                       </p>
                     </div>
                     <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
                         highMatch
                           ? 'bg-[#e2f0e8] text-[#266341]'
                           : 'bg-[#f6eadc] text-[#8f531f]'
                       }`}
                     >
-                      {item.matchScore}% Match
+                      {item.matchScore}%
                     </span>
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {item.cityMatched && (
                       <span className="rounded bg-[#266341]/10 px-2 py-0.5 text-[11px] font-medium text-[#266341]">
-                        City Match
+                        同城优先
                       </span>
                     )}
                     {item.matchedSkills.slice(0, 3).map((skill) => (
@@ -557,13 +532,13 @@ export function JdMatchPage({
                         key={skill}
                         className="rounded bg-[rgba(201,100,66,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#9c4724]"
                       >
-                        Missing: {skill}
+                        缺 {skill}
                       </span>
                     ))}
                   </div>
 
-                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[rgba(38,33,24,0.08)] pt-2.5 text-xs">
-                    <div className="flex items-center gap-2 text-[#857e72]">
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[rgba(38,33,24,0.08)] pt-2.5 text-xs">
+                    <div className="flex items-center gap-1.5 text-[#857e72]">
                       <span>{JOB_SOURCE_LABELS[item.source]}</span>
                       {item.sourceUrl && (
                         <a
@@ -571,8 +546,8 @@ export function JdMatchPage({
                           target="_blank"
                           rel="noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-0.5 text-[#9c4724] hover:underline"
-                          aria-label={`Open original posting for ${item.title}`}
+                          className="text-[#9c4724] hover:underline"
+                          aria-label={`查看 ${item.title} 原帖`}
                         >
                           <ExternalLink className="h-3 w-3" />
                         </a>
@@ -580,8 +555,8 @@ export function JdMatchPage({
                     </div>
 
                     {item.alreadyTrackedApplicationId !== null ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#c96442]">
-                        <span>View Tailored Resume</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-[#c96442]">
+                        <span>查看定制简历</span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </span>
                     ) : (
@@ -594,7 +569,7 @@ export function JdMatchPage({
                         }}
                         className="font-medium text-[#3f3b34] hover:text-[#c96442] disabled:opacity-50"
                       >
-                        {trackingPoolId === item.id ? 'Tracking...' : '+ Add to Pipeline'}
+                        {trackingPoolId === item.id ? '加入中...' : '+ 加入看板'}
                       </button>
                     )}
                   </div>
@@ -607,11 +582,7 @@ export function JdMatchPage({
 
       {applications.length > 0 && (
         <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#6a5e52]">
-              Tracked Roles &amp; Custom JDs ({applications.length})
-            </h3>
-          </div>
+          <h3 className="text-xs font-medium text-[#6a5e52]">已跟进岗位（{applications.length}）</h3>
           <div className="flex flex-wrap gap-2">
             {applications.map((app) => {
               const active =
@@ -624,7 +595,7 @@ export function JdMatchPage({
                     onSelectApplication(app.id);
                     setStudioFocus({ kind: 'application', applicationId: app.id });
                   }}
-                  className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition ${
                     active
                       ? 'border-[#c96442] bg-[#fcfbf8] font-semibold text-[#171613] shadow-sm'
                       : 'border-[rgba(38,33,24,0.12)] bg-[rgba(252,251,248,0.7)] text-[#575249] hover:border-[#c96442]/45'
@@ -632,8 +603,8 @@ export function JdMatchPage({
                 >
                   <span>{app.organization}</span>
                   <span className="text-[#857e72]">·</span>
-                  <span className="max-w-[180px] truncate">{app.targetTitle}</span>
-                  <span className="rounded-full bg-[rgba(38,33,24,0.06)] px-1.5 py-0.5 font-mono text-[10px]">
+                  <span className="max-w-[160px] truncate">{app.targetTitle}</span>
+                  <span className="rounded bg-[rgba(38,33,24,0.06)] px-1.5 py-0.5 font-mono text-[10px]">
                     {app.latestMatchScore === null ? '--' : `${app.latestMatchScore}%`}
                   </span>
                 </button>
@@ -648,10 +619,8 @@ export function JdMatchPage({
           <div className="grid gap-5 lg:grid-cols-12">
             <div className="space-y-3 lg:col-span-5">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-editorial text-lg font-semibold text-[#171613]">
-                  Selected Role Diagnosis
-                </h3>
-                <span className="rounded-full bg-[rgba(201,100,66,0.12)] px-2.5 py-0.5 text-[11px] font-medium text-[#9c4724]">
+                <h3 className="font-editorial text-lg font-semibold text-[#171613]">岗位匹配诊断</h3>
+                <span className="rounded-full bg-[rgba(201,100,66,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#9c4724]">
                   {JOB_SOURCE_LABELS[selectedPoolItem.source]}
                 </span>
               </div>
@@ -667,7 +636,7 @@ export function JdMatchPage({
 
               <div className="rounded-lg bg-[rgba(38,33,24,0.04)] p-3">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs text-[#6a5e52]">Estimated Profile Match</span>
+                  <span className="text-xs text-[#6a5e52]">当前档案匹配度</span>
                   <span className="text-xl font-bold text-[#266341]">{selectedPoolItem.matchScore}%</span>
                 </div>
                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[rgba(38,33,24,0.1)]">
@@ -683,13 +652,11 @@ export function JdMatchPage({
                   type="button"
                   disabled={trackingPoolId === selectedPoolItem.id}
                   onClick={() => void handleTrackPoolItem(selectedPoolItem)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-4 py-2 text-xs font-semibold text-[#f8f6f0] transition hover:bg-[#c96442] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-4 py-2 text-xs font-medium text-[#f8f6f0] transition hover:bg-[#c96442] disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>
-                    {trackingPoolId === selectedPoolItem.id
-                      ? 'Adding & Tailoring...'
-                      : 'Apply & Generate Tailored Resume'}
+                    {trackingPoolId === selectedPoolItem.id ? '生成中...' : '加入看板并生成定制简历'}
                   </span>
                 </button>
                 {selectedPoolItem.sourceUrl && (
@@ -699,7 +666,7 @@ export function JdMatchPage({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 rounded-lg border border-[rgba(38,33,24,0.16)] bg-[#fcfbf8] px-3 py-2 text-xs font-medium text-[#3f3b34] hover:border-[#c96442]/50"
                   >
-                    <span>Original Post</span>
+                    <span>查看原帖</span>
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 )}
@@ -709,12 +676,12 @@ export function JdMatchPage({
             <div className="space-y-3 lg:col-span-7">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-[#266341]/20 bg-[#edf6f0]/70 p-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#266341]">
-                    Matched Skills ({selectedPoolItem.matchedSkills.length})
+                  <p className="text-[11px] font-semibold text-[#266341]">
+                    已命中技能（{selectedPoolItem.matchedSkills.length}）
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {selectedPoolItem.matchedSkills.length === 0 ? (
-                      <span className="text-xs text-[#6a5e52]">Add matching skills to your profile or cards.</span>
+                      <span className="text-xs text-[#6a5e52]">暂未命中，可先补充个人技能。</span>
                     ) : (
                       selectedPoolItem.matchedSkills.map((skill) => (
                         <span
@@ -729,12 +696,12 @@ export function JdMatchPage({
                 </div>
 
                 <div className="rounded-lg border border-[#c96442]/25 bg-[#fbf1ec]/80 p-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9c4724]">
-                    Missing Hard Skills ({selectedPoolItem.missingSkills.length})
+                  <p className="text-[11px] font-semibold text-[#9c4724]">
+                    缺失技能（{selectedPoolItem.missingSkills.length}）
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {selectedPoolItem.missingSkills.length === 0 ? (
-                      <span className="text-xs text-[#266341]">All extracted role skills covered.</span>
+                      <span className="text-xs text-[#266341]">岗位核心技能已全部覆盖。</span>
                     ) : (
                       selectedPoolItem.missingSkills.map((skill) => (
                         <span
@@ -750,9 +717,7 @@ export function JdMatchPage({
               </div>
 
               <div className="rounded-lg border border-[rgba(38,33,24,0.12)] bg-[#fffefb] p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#857e72]">
-                  Role Description Snapshot
-                </p>
+                <p className="text-[11px] font-semibold text-[#857e72]">岗位描述</p>
                 <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-[#3f3b34]">
                   {selectedPoolItem.description}
                 </p>
@@ -763,7 +728,7 @@ export function JdMatchPage({
       )}
 
       {selectedApplication && (
-        <section className="paper-card p-5 space-y-5">
+        <section className="paper-card space-y-5 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[rgba(38,33,24,0.09)] pb-4">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -784,15 +749,16 @@ export function JdMatchPage({
 
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1.5 text-xs text-[#575249]">
-                <span>Top</span>
+                <span>精选</span>
                 <input
                   type="number"
                   min={1}
                   max={10}
                   value={rerunTopN}
                   onChange={(e) => setRerunTopN(Number(e.target.value))}
-                  className="paper-input w-14 px-2 py-1 text-xs"
+                  className="paper-input w-12 px-2 py-1 text-xs"
                 />
+                <span>段</span>
               </label>
               <button
                 type="button"
@@ -801,15 +767,15 @@ export function JdMatchPage({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(38,33,24,0.16)] bg-[#fcfbf8] px-3 py-1.5 text-xs font-medium text-[#3f3b34] hover:border-[#c96442]/50 disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${rerunning ? 'animate-spin' : ''}`} />
-                <span>Re-run Match</span>
+                <span>重新匹配</span>
               </button>
               <button
                 type="button"
                 onClick={() => onOpenInPipeline(selectedApplication.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-3 py-1.5 text-xs font-semibold text-[#f8f6f0] hover:bg-[#c96442]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-3 py-1.5 text-xs font-medium text-[#f8f6f0] hover:bg-[#c96442]"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Pipeline &amp; Prep</span>
+                <span>去看板推进</span>
               </button>
             </div>
           </div>
@@ -817,13 +783,13 @@ export function JdMatchPage({
           {reportNotice && <AlertBanner tone="info" message={reportNotice} />}
 
           {loadingReport ? (
-            <p className="text-sm text-[#6a5e52]">Loading match diagnosis and tailored resume...</p>
+            <p className="text-xs text-[#6a5e52]">正在加载定制简历...</p>
           ) : matchReport ? (
             <div className="grid gap-5 lg:grid-cols-12">
               <div className="space-y-4 lg:col-span-5">
                 <div className="rounded-xl bg-[#22201c] p-4 text-[#f8f6f0]">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-xs text-[#c7c0b3]">Skill Overlap Score</span>
+                    <span className="text-xs text-[#c7c0b3]">综合匹配度</span>
                     <span className="text-[11px] text-[#a79f91]">
                       {formatTimestamp(matchReport.generatedAt)}
                     </span>
@@ -836,17 +802,17 @@ export function JdMatchPage({
                     />
                   </div>
                   <p className="mt-2 text-[11px] text-[#c7c0b3]">
-                    {matchReport.selectedCardIds.length} experience cards selected from your library
+                    已从你的经历库精选 {matchReport.selectedCardIds.length} 段相关经历
                   </p>
                 </div>
 
                 <div className="rounded-lg border border-[#266341]/20 bg-[#edf6f0]/75 p-3.5">
-                  <h4 className="text-[11px] font-semibold uppercase tracking-wide text-[#266341]">
-                    Matched Skills ({matchReport.matchedSkills.length})
+                  <h4 className="text-[11px] font-semibold text-[#266341]">
+                    已命中技能（{matchReport.matchedSkills.length}）
                   </h4>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {matchReport.matchedSkills.length === 0 ? (
-                      <span className="text-xs text-[#6a5e52]">No overlapping skills detected yet.</span>
+                      <span className="text-xs text-[#6a5e52]">暂无重合技能。</span>
                     ) : (
                       matchReport.matchedSkills.map((skill) => (
                         <span
@@ -861,12 +827,12 @@ export function JdMatchPage({
                 </div>
 
                 <div className="rounded-lg border border-[#c96442]/25 bg-[#fbf1ec]/80 p-3.5">
-                  <h4 className="text-[11px] font-semibold uppercase tracking-wide text-[#9c4724]">
-                    Missing Hard Skills ({matchReport.missingSkills.length})
+                  <h4 className="text-[11px] font-semibold text-[#9c4724]">
+                    缺失技能（{matchReport.missingSkills.length}）
                   </h4>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {matchReport.missingSkills.length === 0 ? (
-                      <span className="text-xs text-[#266341]">All detected JD skills covered.</span>
+                      <span className="text-xs text-[#266341]">JD 关键技能已全部覆盖。</span>
                     ) : (
                       matchReport.missingSkills.map((skill) => (
                         <span
@@ -882,9 +848,7 @@ export function JdMatchPage({
 
                 {matchReport.selectedCardIds.length > 0 && (
                   <div className="space-y-1.5">
-                    <h4 className="text-[11px] font-semibold uppercase tracking-wide text-[#6a5e52]">
-                      Selected Experience Cards
-                    </h4>
+                    <h4 className="text-[11px] font-semibold text-[#6a5e52]">选用的经历卡片</h4>
                     {matchReport.selectedCardIds.map((cardId, index) => {
                       const card = experienceById.get(cardId);
                       return (
@@ -893,10 +857,10 @@ export function JdMatchPage({
                           className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(38,33,24,0.1)] bg-[#fffefb] px-3 py-2 text-xs"
                         >
                           <span className="font-medium text-[#171613]">
-                            #{index + 1} {card ? card.title : `Experience Card #${cardId}`}
+                            #{index + 1} {card ? card.title : `经历卡片 #${cardId}`}
                           </span>
                           <span className="truncate text-[11px] text-[#857e72]">
-                            {card ? card.skills.slice(0, 3).join(', ') : 'Removed'}
+                            {card ? card.skills.slice(0, 3).join(' · ') : '已移除'}
                           </span>
                         </div>
                       );
@@ -907,9 +871,7 @@ export function JdMatchPage({
 
               <div className="space-y-2.5 lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="font-editorial text-base font-semibold text-[#171613]">
-                    Tailored Resume Preview (Markdown)
-                  </h4>
+                  <h4 className="font-editorial text-base font-semibold text-[#171613]">定制简历预览</h4>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -921,7 +883,7 @@ export function JdMatchPage({
                       ) : (
                         <Copy className="h-3.5 w-3.5" />
                       )}
-                      <span>{copied ? 'Copied' : 'Copy'}</span>
+                      <span>{copied ? '已复制' : '复制'}</span>
                     </button>
                     <button
                       type="button"
@@ -934,7 +896,7 @@ export function JdMatchPage({
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-3 py-1 text-xs font-medium text-[#f8f6f0] hover:bg-[#c96442]"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      <span>Download .md</span>
+                      <span>下载 .md</span>
                     </button>
                   </div>
                 </div>
@@ -949,8 +911,8 @@ export function JdMatchPage({
 
       <SlideOverModal
         open={customModalOpen}
-        title="Paste Custom JD or Graduate Program"
-        subtitle="Creates a tracked application and runs skill gap diagnosis + tailored resume generation automatically."
+        title="贴入自定义 JD 或申研项目"
+        subtitle="保存后自动分析技能差距，并从经历库挑选最契合的经历拼装定制简历。"
         onClose={() => setCustomModalOpen(false)}
       >
         <form onSubmit={handleCreateCustomApplication} className="space-y-4">
@@ -960,7 +922,7 @@ export function JdMatchPage({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-[#575249]">Type</label>
+              <label className="block text-xs font-medium text-[#575249]">投递类型</label>
               <select
                 value={applicationType}
                 onChange={(e) => {
@@ -979,7 +941,7 @@ export function JdMatchPage({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#575249]">Initial Stage</label>
+              <label className="block text-xs font-medium text-[#575249]">初始状态</label>
               <select
                 value={initialStage}
                 onChange={(e) => {
@@ -1001,24 +963,24 @@ export function JdMatchPage({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-[#575249]">Target Title *</label>
+              <label className="block text-xs font-medium text-[#575249]">岗位或项目名称 *</label>
               <input
                 type="text"
                 required
                 value={targetTitle}
                 onChange={(e) => setTargetTitle(e.target.value)}
-                placeholder="Java Backend Intern"
+                placeholder="Java 后端开发实习生"
                 className="paper-input mt-1 w-full px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#575249]">Organization *</label>
+              <label className="block text-xs font-medium text-[#575249]">公司或院校 *</label>
               <input
                 type="text"
                 required
                 value={organization}
                 onChange={(e) => setOrganization(e.target.value)}
-                placeholder="ByteDance / Ant Group / ETH Zurich"
+                placeholder="字节跳动 / 蚂蚁集团 / ETH Zurich"
                 className="paper-input mt-1 w-full px-3 py-2 text-sm"
               />
             </div>
@@ -1026,19 +988,18 @@ export function JdMatchPage({
 
           <div>
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-medium text-[#575249]">
-                Job or Program Description *
-              </label>
+              <label className="block text-xs font-medium text-[#575249]">岗位 JD 或招生要求 *</label>
               <label className="flex items-center gap-1.5 text-xs text-[#6a5e52]">
-                <span>Top N cards</span>
+                <span>精选经历</span>
                 <input
                   type="number"
                   min={1}
                   max={10}
                   value={topN}
                   onChange={(e) => setTopN(Number(e.target.value))}
-                  className="paper-input w-14 px-2 py-0.5 text-xs"
+                  className="paper-input w-12 px-2 py-0.5 text-xs"
                 />
+                <span>段</span>
               </label>
             </div>
             <textarea
@@ -1046,7 +1007,7 @@ export function JdMatchPage({
               rows={7}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Paste the job requirements or graduate admissions criteria (20 to 20,000 characters)..."
+              placeholder="粘贴岗位要求或申研条件（20 至 20,000 字）..."
               className="paper-input mt-1 w-full px-3 py-2 text-sm"
             />
           </div>
@@ -1057,7 +1018,7 @@ export function JdMatchPage({
               onClick={() => setCustomModalOpen(false)}
               className="rounded-lg border border-[rgba(38,33,24,0.16)] px-4 py-2 text-sm font-medium text-[#575249] hover:bg-[rgba(38,33,24,0.05)]"
             >
-              Cancel
+              取消
             </button>
             <button
               type="submit"
@@ -1065,7 +1026,7 @@ export function JdMatchPage({
               className="inline-flex items-center gap-2 rounded-lg bg-[#22201c] px-4 py-2 text-sm font-medium text-[#f8f6f0] hover:bg-[#c96442] disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
-              <span>{creating ? 'Creating & Matching...' : 'Track & Run Match'}</span>
+              <span>{creating ? '生成中...' : '保存并运行匹配'}</span>
             </button>
           </div>
         </form>

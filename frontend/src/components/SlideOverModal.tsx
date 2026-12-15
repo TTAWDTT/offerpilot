@@ -56,7 +56,7 @@ export function SlideOverModal({
             type="button"
             onClick={onClose}
             className="rounded-md p-1.5 text-[#575249] hover:bg-[rgba(38,33,24,0.07)] hover:text-[#171613]"
-            aria-label="Close panel"
+            aria-label="关闭抽屉"
           >
             <X className="h-4 w-4" />
           </button>

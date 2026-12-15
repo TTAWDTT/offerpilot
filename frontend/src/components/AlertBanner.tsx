@@ -66,7 +66,7 @@ export function AlertBanner({
               type="button"
               onClick={onDismiss}
               className="rounded p-1 opacity-60 hover:bg-black/5 hover:opacity-100"
-              aria-label="Dismiss notice"
+              aria-label="关闭提示"
             >
               <X className="h-4 w-4" />
             </button>

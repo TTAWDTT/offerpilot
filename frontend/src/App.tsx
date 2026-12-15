@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Database,
-  Loader2,
-  RefreshCw,
-  RotateCcw,
-  Upload
-} from 'lucide-react';
+import { Loader2, Upload } from 'lucide-react';
 import {
   fetchHealthStatus,
   getStudentProfile,
   listApplications,
   listExperiences,
   resetDemoWorkspace,
-  seedDemoWorkspace,
-  syncDomesticJobPool
+  seedDemoWorkspace
 } from './api/client';
 import type { StudentProfileResponse } from './api/types';
 import { AlertBanner } from './components/AlertBanner';
@@ -53,7 +46,6 @@ export default function App() {
   const [importModalOpen, setImportModalOpen] = useState<boolean>(false);
 
   const [demoBusy, setDemoBusy] = useState<boolean>(false);
-  const [syncBusy, setSyncBusy] = useState<boolean>(false);
   const [banner, setBanner] = useState<{
     readonly tone: 'success' | 'error' | 'info';
     readonly message: string;
@@ -63,6 +55,10 @@ export default function App() {
 
   const bumpRefresh = useCallback(() => {
     setRefreshToken((prev) => prev + 1);
+  }, []);
+
+  useEffect(() => {
+    document.title = 'OfferPilot · 求职与申研工作台';
   }, []);
 
   useEffect(() => {
@@ -102,32 +98,6 @@ export default function App() {
     };
   }, [refreshToken]);
 
-  const handleSyncJobs = async () => {
-    setSyncBusy(true);
-    setBanner(null);
-    try {
-      const accepted = await syncDomesticJobPool(true);
-      trackJob(
-        accepted.jobId,
-        accepted.jobType,
-        'Syncing V2EX, RubyChina, and China campus tech roles',
-        (result) => {
-          if (result.status === 'COMPLETED') {
-            bumpRefresh();
-          }
-        }
-      );
-      setActiveTab('match');
-    } catch (err) {
-      setBanner({
-        tone: 'error',
-        message: err instanceof Error ? err.message : 'Failed to start domestic job sync.'
-      });
-    } finally {
-      setSyncBusy(false);
-    }
-  };
-
   const handleSeedDemo = async () => {
     setDemoBusy(true);
     setBanner(null);
@@ -137,12 +107,12 @@ export default function App() {
       bumpRefresh();
       setBanner({
         tone: 'success',
-        message: `Loaded demo workspace: ${res.experienceCount} experience cards, ${res.applicationCount} applications, ${res.noteCount} retrospectives.`
+        message: `已加载演示数据：${res.experienceCount} 张经历卡片、${res.applicationCount} 条投递记录、${res.noteCount} 条复盘。`
       });
     } catch (err) {
       setBanner({
         tone: 'error',
-        message: err instanceof Error ? err.message : 'Failed to load demo dataset.'
+        message: err instanceof Error ? err.message : '加载演示数据失败，请确认 8080 端口后端已启动。'
       });
     } finally {
       setDemoBusy(false);
@@ -159,51 +129,39 @@ export default function App() {
       bumpRefresh();
       setBanner({
         tone: 'info',
-        message: 'Workspace cleared. All experience cards, applications, and notes were removed.'
+        message: '工作区已清空。'
       });
     } catch (err) {
       setBanner({
         tone: 'error',
-        message: err instanceof Error ? err.message : 'Failed to reset workspace.'
+        message: err instanceof Error ? err.message : '清空工作区失败。'
       });
     } finally {
       setDemoBusy(false);
     }
   };
 
-  const tabs: ReadonlyArray<{ readonly id: TabId; readonly label: string }> = [
-    { id: 'match', label: 'Discover & Match' },
-    {
-      id: 'experiences',
-      label:
-        counts.experienceCount > 0
-          ? `Experience Cards (${counts.experienceCount})`
-          : 'Experience Cards'
-    },
-    {
-      id: 'pipeline',
-      label:
-        counts.applicationCount > 0
-          ? `Pipeline & Prep (${counts.applicationCount})`
-          : 'Pipeline & Prep'
-    },
-    { id: 'analytics', label: 'Funnel Insights' }
+  const tabs: ReadonlyArray<{ readonly id: TabId; readonly label: string; readonly count?: number }> = [
+    { id: 'match', label: '岗位推荐' },
+    { id: 'experiences', label: '经历库', count: counts.experienceCount },
+    { id: 'pipeline', label: '投递看板', count: counts.applicationCount },
+    { id: 'analytics', label: '数据复盘' }
   ];
+
+  const backendLabel =
+    backendStatus === 'UP' ? '服务在线' : backendStatus === 'CHECKING' ? '连接中' : '后端未启动';
 
   return (
     <div className="min-h-screen text-[#1f1e1a]">
-      <div className="mx-auto max-w-[1320px] px-5 pb-10 pt-5 sm:px-7">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[rgba(38,33,24,0.1)] pb-4">
-          <div className="flex items-baseline gap-3">
-            <h1 className="font-editorial text-2xl font-semibold tracking-tight text-[#171613]">
-              OfferPilot
-            </h1>
-            <span className="text-xs text-[#857e72]">Personal Career &amp; Grad Studio</span>
-          </div>
+      <div className="mx-auto max-w-[1240px] px-5 pb-10 pt-5 sm:px-7">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[rgba(38,33,24,0.09)] pb-4">
+          <h1 className="font-editorial text-2xl font-semibold tracking-tight text-[#171613]">
+            OfferPilot
+          </h1>
 
           <nav
-            aria-label="Primary sections"
-            className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[rgba(38,33,24,0.08)] bg-[rgba(38,33,24,0.055)] p-1"
+            aria-label="主导航"
+            className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[rgba(38,33,24,0.08)] bg-[rgba(38,33,24,0.05)] p-1"
           >
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
@@ -212,66 +170,40 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs transition ${
                     active
                       ? 'bg-[#fcfbf8] font-semibold text-[#171613] shadow-[0_2px_8px_rgba(38,33,24,0.08)]'
                       : 'text-[#575249] hover:text-[#171613]'
                   }`}
                 >
-                  {tab.label}
+                  <span>{tab.label}</span>
+                  {tab.count !== undefined && tab.count > 0 && (
+                    <span className="text-[11px] text-[#857e72]">{tab.count}</span>
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             {hasActiveJobs && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fbf4ea] px-2.5 py-1 text-xs font-medium text-[#8f531f] ring-1 ring-[#b8743b]/30">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fbf4ea] px-2.5 py-1 text-xs font-medium text-[#8f531f]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Syncing</span>
+                <span>处理中</span>
               </span>
             )}
             <button
               type="button"
-              onClick={() => void handleSyncJobs()}
-              disabled={syncBusy}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(38,33,24,0.14)] bg-[#fcfbf8] px-3 py-1.5 text-xs font-medium text-[#3f3b34] transition hover:border-[#c96442]/50 hover:text-[#171613] disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
-              <span>Sync Jobs</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setImportModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-3.5 py-1.5 text-xs font-semibold text-[#f8f6f0] transition hover:bg-[#c96442]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#22201c] px-3.5 py-1.5 text-xs font-medium text-[#f8f6f0] transition hover:bg-[#c96442]"
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>Import Resume</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSeedDemo()}
-              disabled={demoBusy}
-              title="Load realistic domestic tech & grad demo data"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(38,33,24,0.14)] bg-[#fcfbf8] px-2.5 py-1.5 text-xs font-medium text-[#575249] transition hover:border-[rgba(38,33,24,0.28)] hover:text-[#171613] disabled:opacity-50"
-            >
-              <Database className="h-3.5 w-3.5" />
-              <span>Demo</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleResetDemo()}
-              disabled={demoBusy}
-              aria-label="Reset workspace"
-              title="Clear workspace data"
-              className="rounded-lg border border-[rgba(38,33,24,0.14)] bg-[#fcfbf8] p-1.5 text-[#575249] transition hover:border-[#c96442]/50 hover:text-[#9c4724] disabled:opacity-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <span>导入简历</span>
             </button>
           </div>
         </header>
 
-        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[268px_minmax(0,1fr)]">
           <div className="lg:sticky lg:top-5">
             <ProfileSidebar
               profile={profile}
@@ -283,7 +215,7 @@ export default function App() {
                 bumpRefresh();
                 setBanner({
                   tone: 'success',
-                  message: 'Student profile and self-introduction updated.'
+                  message: '个人档案与自我介绍已更新。'
                 });
               }}
             />
@@ -340,41 +272,47 @@ export default function App() {
 
             {activeTab === 'analytics' && <AnalyticsObservabilityPage refreshToken={refreshToken} />}
 
-            <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[rgba(38,33,24,0.04)] px-4 py-2.5 text-xs text-[#6a5e52]">
+            <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[rgba(38,33,24,0.08)] pt-3.5 text-xs text-[#857e72]">
               <div className="flex items-center gap-2">
                 <span
                   className={`inline-block h-2 w-2 rounded-full ${
                     backendStatus === 'UP' ? 'bg-[#266341]' : 'bg-[#b8743b]'
                   }`}
                 />
-                <span>Backend: {backendStatus}</span>
-                <span className="text-[#857e72]">·</span>
-                <span>OfferPilot Workspace</span>
+                <span>{backendLabel}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  disabled={demoBusy}
+                  onClick={() => void handleSeedDemo()}
+                  className="hover:text-[#171613] disabled:opacity-50"
+                >
+                  演示数据
+                </button>
+                <button
+                  type="button"
+                  disabled={demoBusy}
+                  onClick={() => void handleResetDemo()}
+                  className="hover:text-[#9c4724] disabled:opacity-50"
+                >
+                  清空
+                </button>
                 <a
                   href="/swagger-ui.html"
                   target="_blank"
                   rel="noreferrer"
-                  className="hover:text-[#171613] hover:underline"
+                  className="hover:text-[#171613]"
                 >
-                  Swagger UI
-                </a>
-                <a
-                  href="/v3/api-docs"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-[#171613] hover:underline"
-                >
-                  OpenAPI JSON
+                  API 文档
                 </a>
                 <a
                   href="/actuator/prometheus"
                   target="_blank"
                   rel="noreferrer"
-                  className="hover:text-[#171613] hover:underline"
+                  className="hover:text-[#171613]"
                 >
-                  Prometheus
+                  监控指标
                 </a>
               </div>
             </footer>
