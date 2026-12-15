@@ -1,5 +1,6 @@
 package edu.tongji.offerpilot.application;
 
+import edu.tongji.offerpilot.applicationlist.ApplicationListReader;
 import edu.tongji.offerpilot.shared.entity.ApplicationRecord;
 import edu.tongji.offerpilot.shared.entity.AsyncJob;
 import edu.tongji.offerpilot.shared.entity.StageHistory;
@@ -27,17 +28,20 @@ public class ApplicationService {
 	private final StageHistoryRepository stageHistoryRepository;
 	private final AsyncJobDispatcher asyncJobDispatcher;
 	private final ApplicationMapper mapper;
+	private final ApplicationListReader applicationListReader;
 
 	public ApplicationService(
 			ApplicationRepository applicationRepository,
 			StageHistoryRepository stageHistoryRepository,
 			AsyncJobDispatcher asyncJobDispatcher,
-			ApplicationMapper mapper
+			ApplicationMapper mapper,
+			ApplicationListReader applicationListReader
 	) {
 		this.applicationRepository = applicationRepository;
 		this.stageHistoryRepository = stageHistoryRepository;
 		this.asyncJobDispatcher = asyncJobDispatcher;
 		this.mapper = mapper;
+		this.applicationListReader = applicationListReader;
 	}
 
 	@Transactional(readOnly = true)
@@ -45,7 +49,7 @@ public class ApplicationService {
 		List<ApplicationRecord> applications = stage == null
 				? applicationRepository.findByWorkspaceIdOrderByUpdatedAtDescIdDesc(DEFAULT_WORKSPACE)
 				: applicationRepository.findByWorkspaceIdAndStageOrderByUpdatedAtDescIdDesc(DEFAULT_WORKSPACE, stage);
-		return applications.stream().map(mapper::toSummary).toList();
+		return applicationListReader.summarize(applications);
 	}
 
 	@Transactional
