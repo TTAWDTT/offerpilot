@@ -51,3 +51,4 @@ All personal identifiers and credentials are omitted.
 - Experience library module: `34306a4`
 - Application pipeline module: `4d3d4a7`
 - Analytics funnel module: `58d3278`
+- Demo seed and reset module: `6457f36`
