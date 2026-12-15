@@ -1,0 +1,23 @@
+OfferPilot - Member D - application list baseline
+=================================================
+
+Endpoint revision : PR #5 head 4675254 (feat/core-api)
+Test harness      : fb35610 (test(performance): add application list workload and SQL counter)
+Branch            : feat/performance (stacked on PR #5; main docs merged at 6fb42de)
+Date              : 2026-12-15
+JDK               : 21.0.7
+Database          : H2 in-memory, PostgreSQL mode, test profile
+Timing            : MockMvc local request timing, 2 warm-ups, 10 samples
+Command           : ./mvnw -B -Dtest=ApplicationListBenchmarkTest -Dofferpilot.performance.enabled=true test
+Working directory : backend/
+
+PERF_LABEL MockMvc local request timing; H2 in-memory; JDK 21; warmups=2; samples=10
+PERF rows=10 filter=all returnedRows=10 sqlStatements=31 warmups=2 samples=10 medianMs=48.782 p95Ms=53.897
+PERF rows=10 filter=stage=INTERVIEW_1 returnedRows=1 sqlStatements=4 warmups=2 samples=10 medianMs=9.284 p95Ms=10.552
+PERF rows=100 filter=all returnedRows=100 sqlStatements=301 warmups=2 samples=10 medianMs=131.578 p95Ms=152.810
+PERF rows=100 filter=stage=INTERVIEW_1 returnedRows=14 sqlStatements=43 warmups=2 samples=10 medianMs=24.374 p95Ms=27.197
+PERF rows=1000 filter=all returnedRows=1000 sqlStatements=3001 warmups=2 samples=10 medianMs=158.105 p95Ms=630.435
+PERF rows=1000 filter=stage=INTERVIEW_1 returnedRows=143 sqlStatements=430 warmups=2 samples=10 medianMs=22.394 p95Ms=27.965
+
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
