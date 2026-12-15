@@ -72,3 +72,18 @@ All personal identifiers and credentials have been omitted.
 - **Prompt summary.** Decide whether to commit backend E2E tests under `backend/src/test/java/edu/tongji/offerpilot/e2e/` on `feat/frontend-qa` before Member A and Member B land their REST controllers.
 - **AI output summary.** Adding E2E tests calling unimplemented endpoints now would fail `./backend/mvnw test` and break GitHub Actions CI, violating `AGENTS.md` Rule 7.
 - **Team decision.** Accepted deferral. Kept `feat/frontend-qa` green on CI and scheduled cross-module E2E tests for Stage 4 right after Member A and Member B merge to `main`.
+
+### Exchange 8. Making job comparison and follow-up easier
+
+The reviewer found the Chinese HeroUI version in `2466d20` too generic. That revision had already landed on `main` in `7471953`. This follow-up stays in Member C's frontend scope and keeps the shared types, API contracts and dependencies unchanged.
+
+- **Accepted changes.** The profile now opens from the header. The job list stays beside the selected posting on desktop. On mobile, returning from a posting brings the selected row back into view. Search, filters and unsaved interview notes survive navigation within the session. Each application has its own note draft. The review page puts progress and study topics above the technical details.
+- **Problem found during review.** Starting with an empty workspace, a successful feed sync showed eight processed items but left the list empty. The browser recorded a completed job response without a subsequent recommendation request. The original poller collected completion callbacks inside a React state updater and tried to execute them before React necessarily ran that updater. The revised poller refreshes the workspace directly from the completed responses. Repeating the same flow produced the follow-up GET and eight visible results.
+- **Mobile corrections.** A stage picker extended beyond a 360 px viewport when the minimum width applied only to its contents. Applying it to the positioned popover kept all choices on screen. The match report now displays the selected number of experiences explicitly. Long posting tests also caught a stale scroll position hiding the role title.
+
+**Verification**
+
+- `npm --prefix frontend run build` exited 0 with strict TypeScript checks. Vite reported an 843.13 kB entry chunk (238.34 kB gzip) and its chunk-size warning.
+- `./backend/mvnw -f backend/pom.xml test` passed 4 scaffold smoke tests with 0 failures, 0 errors and 0 skipped.
+- Browser checks used the production frontend on loopback and temporary API responses outside the repository. The four pages fit 320, 360, 390, 768, 1024, 1280 and 1440 px widths without document overflow, nested buttons or JavaScript errors. At 360 and 1280 px the checks covered filtering, draft retention, profile changes, job tracking, rematching, Markdown copy and download, stage changes, per-application note isolation, PDF rejection, text submission and cancellation of destructive actions. A separate disconnected run verified retry on all four pages before switching to isolated empty-workspace responses.
+- `git diff --check` returned no whitespace errors. The preview records and browser probes remain local to the review session. Live controller, JMS and model integration still require the other members' implementations.

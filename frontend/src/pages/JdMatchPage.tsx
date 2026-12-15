@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Chip,
-  Divider,
+  CircularProgress,
   Drawer,
   DrawerBody,
   DrawerContent,
@@ -14,7 +9,6 @@ import {
   DrawerHeader,
   Input,
   Link,
-  Progress,
   Select,
   SelectItem,
   Spinner,
@@ -22,21 +16,21 @@ import {
 } from '@heroui/react';
 import {
   ArrowRight,
-  Briefcase,
+  ArrowLeft,
+  ArrowUpRight,
+  Bookmark,
   Check,
   Copy,
   Download,
   Plus,
   RefreshCw,
   Search,
-  Sparkles
+  SlidersHorizontal
 } from 'lucide-react';
 import {
   ApiClientError,
   createApplication,
   getMatchReport,
-  listApplications,
-  listExperiences,
   listJobRecommendations,
   rerunMatch,
   syncDomesticJobPool,
@@ -46,14 +40,14 @@ import type {
   ApplicationStage,
   ApplicationSummaryResponse,
   ApplicationType,
-  AsyncJobResponse,
-  AsyncJobType,
   ExperienceCardResponse,
   JobPoolRecommendationResponse,
   JobPoolSource,
   MatchReportResponse
 } from '../api/types';
+import { EmptyState } from '../components/EmptyState';
 import { AiModeBadge } from '../components/AiModeBadge';
+import type { TrackJob } from '../hooks/useJobPoller';
 import { AlertBanner } from '../components/AlertBanner';
 import {
   ALL_APPLICATION_TYPES,
@@ -63,41 +57,46 @@ import {
   DOMESTIC_CITY_CHIPS,
   JOB_SOURCE_LABELS,
   STAGE_PRESENTATION,
+  countCodePoints,
   downloadMarkdownFile,
   formatTimestamp,
   validateApplicationInput
 } from '../lib/validation';
 
+export interface JobView {
+  readonly applicationId: number | null;
+  readonly detailOpen: boolean;
+}
+
 interface JdMatchPageProps {
+  readonly applications: readonly ApplicationSummaryResponse[];
+  readonly experiences: readonly ExperienceCardResponse[];
   readonly refreshToken: number;
-  readonly selectedApplicationId: number | null;
-  readonly onSelectApplication: (id: number | null) => void;
+  readonly view: JobView;
+  readonly onViewChange: (view: JobView) => void;
+  readonly onCreated: (application: ApplicationSummaryResponse) => void;
+  readonly syncPending: boolean;
   readonly onOpenInPipeline: (id: number) => void;
-  readonly onTrackJob: (
-    jobId: string,
-    jobType: AsyncJobType,
-    label: string,
-    onTerminal?: (result: AsyncJobResponse) => void
-  ) => void;
+  readonly onTrackJob: TrackJob;
   readonly onDataChanged: () => void;
 }
 
-type StudioFocus =
-  | { readonly kind: 'none' }
-  | { readonly kind: 'pool'; readonly poolId: number }
-  | { readonly kind: 'application'; readonly applicationId: number };
-
 export function JdMatchPage({
+  applications,
+  experiences,
   refreshToken,
-  selectedApplicationId,
-  onSelectApplication,
+  view,
+  onViewChange,
+  onCreated,
+  syncPending,
   onOpenInPipeline,
   onTrackJob,
   onDataChanged
 }: JdMatchPageProps) {
   const [recommendations, setRecommendations] = useState<readonly JobPoolRecommendationResponse[]>([]);
-  const [applications, setApplications] = useState<readonly ApplicationSummaryResponse[]>([]);
-  const [experiences, setExperiences] = useState<readonly ExperienceCardResponse[]>([]);
+  const { applicationId, detailOpen } = view;
+  const listRef = useRef<HTMLElement>(null);
+  const [poolId, setPoolId] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [offlineMode, setOfflineMode] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -107,19 +106,6 @@ export function JdMatchPage({
   const [queryFilter, setQueryFilter] = useState<string>('');
   const [syncingPool, setSyncingPool] = useState<boolean>(false);
   const [trackingPoolId, setTrackingPoolId] = useState<number | null>(null);
-
-  const [studioFocus, setStudioFocus] = useState<StudioFocus>(
-    selectedApplicationId !== null
-      ? { kind: 'application', applicationId: selectedApplicationId }
-      : { kind: 'none' }
-  );
-
-  const [matchReport, setMatchReport] = useState<MatchReportResponse | null>(null);
-  const [loadingReport, setLoadingReport] = useState<boolean>(false);
-  const [reportNotice, setReportNotice] = useState<string | null>(null);
-  const [rerunTopN, setRerunTopN] = useState<string>('3');
-  const [rerunning, setRerunning] = useState<boolean>(false);
-  const [copied, setCopied] = useState<boolean>(false);
 
   const [customModalOpen, setCustomModalOpen] = useState<boolean>(false);
   const [applicationType, setApplicationType] = useState<ApplicationType>('INTERNSHIP');
@@ -131,114 +117,50 @@ export function JdMatchPage({
   const [creating, setCreating] = useState<boolean>(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const loadWorkspaceData = useCallback(async () => {
-    setLoading(true);
-    setActionError(null);
-
-    const [recsRes, appsRes, expRes] = await Promise.allSettled([
-      listJobRecommendations({
-        city: cityFilter,
-        source: sourceFilter,
-        query: queryFilter
-      }),
-      listApplications(),
-      listExperiences()
-    ]);
-
-    const nextRecs = recsRes.status === 'fulfilled' ? recsRes.value : [];
-    const nextApps = appsRes.status === 'fulfilled' ? appsRes.value : [];
-    const nextCards = expRes.status === 'fulfilled' ? expRes.value : [];
-
-    setRecommendations(nextRecs);
-    setApplications(nextApps);
-    setExperiences(nextCards);
-    setOfflineMode(recsRes.status === 'rejected' && appsRes.status === 'rejected');
-
-    setStudioFocus((prev) => {
-      if (prev.kind === 'application' && nextApps.some((a) => a.id === prev.applicationId)) {
-        return prev;
-      }
-      if (prev.kind === 'pool' && nextRecs.some((r) => r.id === prev.poolId)) {
-        return prev;
-      }
-      if (selectedApplicationId !== null && nextApps.some((a) => a.id === selectedApplicationId)) {
-        return { kind: 'application', applicationId: selectedApplicationId };
-      }
-      if (nextRecs[0]) {
-        if (nextRecs[0].alreadyTrackedApplicationId !== null) {
-          return { kind: 'application', applicationId: nextRecs[0].alreadyTrackedApplicationId };
-        }
-        return { kind: 'pool', poolId: nextRecs[0].id };
-      }
-      if (nextApps[0]) {
-        return { kind: 'application', applicationId: nextApps[0].id };
-      }
-      return { kind: 'none' };
-    });
-
-    setLoading(false);
-  }, [cityFilter, queryFilter, selectedApplicationId, sourceFilter]);
+  const selectedJob = recommendations.find((job) => job.id === poolId) ?? recommendations[0];
+  const application = applications.find((app) => app.id === applicationId);
+  const tracked = applicationId !== null;
+  const filtered = cityFilter !== 'All' || sourceFilter !== 'ALL' || queryFilter.trim() !== '';
 
   useEffect(() => {
-    void loadWorkspaceData();
-  }, [loadWorkspaceData, refreshToken]);
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      void listJobRecommendations({ city: cityFilter, source: sourceFilter, query: queryFilter })
+        .then((items) => {
+          if (!active) return;
+          setRecommendations(items);
+          setOfflineMode(false);
+        })
+        .catch(() => {
+          if (!active) return;
+          setRecommendations([]);
+          setOfflineMode(true);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, queryFilter ? 250 : 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [cityFilter, sourceFilter, queryFilter, refreshToken]);
 
-  useEffect(() => {
-    if (selectedApplicationId !== null) {
-      setStudioFocus({ kind: 'application', applicationId: selectedApplicationId });
+  useLayoutEffect(() => {
+    if (detailOpen) {
+      window.scrollTo(0, 0);
+    } else {
+      listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     }
-  }, [selectedApplicationId]);
-
-  const activeApplicationId =
-    studioFocus.kind === 'application' ? studioFocus.applicationId : null;
-
-  const loadReport = useCallback(async (appId: number) => {
-    setLoadingReport(true);
-    setReportNotice(null);
-    try {
-      const report = await getMatchReport(appId);
-      setMatchReport(report);
-    } catch (err) {
-      setMatchReport(null);
-      if (err instanceof ApiClientError && err.status === 404) {
-        setReportNotice('定制简历正在后台生成中，请稍候或点击重新匹配。');
-      } else {
-        setReportNotice(err instanceof Error ? err.message : '读取匹配报告失败。');
-      }
-    } finally {
-      setLoadingReport(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (activeApplicationId === null) {
-      setMatchReport(null);
-      setReportNotice(null);
-      return;
-    }
-    const chosen = applications.find((item) => item.id === activeApplicationId);
-    if (chosen) {
-      setRerunTopN(String(chosen.topN));
-    }
-    void loadReport(activeApplicationId);
-  }, [activeApplicationId, applications, loadReport]);
+  }, [view]);
 
   const handleSyncDomesticPool = async () => {
     setSyncingPool(true);
     setActionError(null);
     try {
       const accepted = await syncDomesticJobPool(true);
-      onTrackJob(
-        accepted.jobId,
-        accepted.jobType,
-        '正在同步 V2EX、RubyChina 与国内校招岗位',
-        (result) => {
-          if (result.status === 'COMPLETED') {
-            void loadWorkspaceData();
-            onDataChanged();
-          }
-        }
-      );
+      onTrackJob(accepted.jobId, accepted.jobType, '同步国内技术岗');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : '同步岗位失败，请先启动后端服务。');
     } finally {
@@ -251,21 +173,14 @@ export function JdMatchPage({
     setActionError(null);
     try {
       const created = await trackJobPoolItem(item.id, { initialStage: 'SAVED', topN: 3 });
-      onSelectApplication(created.application.id);
-      setStudioFocus({ kind: 'application', applicationId: created.application.id });
-      await loadWorkspaceData();
-      onDataChanged();
+      setRecommendations((jobs) => jobs.map((job) =>
+        job.id === item.id ? { ...job, alreadyTrackedApplicationId: created.application.id } : job
+      ));
+      onCreated(created.application);
       onTrackJob(
         created.matchJobId,
         'JD_MATCH',
-        `正在为 ${created.application.organization} 生成定制简历`,
-        (result) => {
-          if (result.status === 'COMPLETED') {
-            void loadWorkspaceData();
-            void loadReport(created.application.id);
-            onDataChanged();
-          }
-        }
+        `${created.application.organization} · 生成定制简历`
       );
     } catch (err) {
       setActionError(err instanceof Error ? err.message : '加入看板失败。');
@@ -302,22 +217,12 @@ export function JdMatchPage({
       setOrganization('');
       setDescription('');
       setCustomModalOpen(false);
-      onSelectApplication(created.application.id);
-      setStudioFocus({ kind: 'application', applicationId: created.application.id });
-      await loadWorkspaceData();
-      onDataChanged();
+      onCreated(created.application);
 
       onTrackJob(
         created.matchJobId,
         'JD_MATCH',
-        `正在匹配 ${created.application.organization} · ${created.application.targetTitle}`,
-        (result) => {
-          if (result.status === 'COMPLETED') {
-            void loadWorkspaceData();
-            void loadReport(created.application.id);
-            onDataChanged();
-          }
-        }
+        `匹配 ${created.application.organization} · ${created.application.targetTitle}`
       );
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : '创建岗位失败。');
@@ -326,621 +231,237 @@ export function JdMatchPage({
     }
   };
 
-  const handleRerunMatch = async () => {
-    if (activeApplicationId === null) {
-      return;
-    }
-    const parsedTopN = Math.min(10, Math.max(1, Number(rerunTopN) || 3));
-    setRerunning(true);
-    setReportNotice(null);
-    try {
-      const accepted = await rerunMatch(activeApplicationId, parsedTopN);
-      const targetId = activeApplicationId;
-      onTrackJob(accepted.jobId, accepted.jobType, `重新匹配 Top ${parsedTopN} 段经历`, (result) => {
-        if (result.status === 'COMPLETED') {
-          void loadWorkspaceData();
-          void loadReport(targetId);
-          onDataChanged();
-        }
-      });
-    } catch (err) {
-      setReportNotice(err instanceof Error ? err.message : '重新匹配失败。');
-    } finally {
-      setRerunning(false);
-    }
+  const clearFilters = () => {
+    setQueryFilter('');
+    setCityFilter('All');
+    setSourceFilter('ALL');
   };
 
-  const handleCopyMarkdown = async () => {
-    if (!matchReport) {
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(matchReport.tailoredResumeMarkdown);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setReportNotice('无法写入剪贴板，请直接下载 .md 文件。');
-    }
+  const browse = () => {
+    onViewChange({ applicationId: null, detailOpen: false });
   };
 
-  const selectedPoolItem =
-    studioFocus.kind === 'pool'
-      ? recommendations.find((item) => item.id === studioFocus.poolId) ?? null
-      : null;
-  const selectedApplication =
-    activeApplicationId !== null
-      ? applications.find((item) => item.id === activeApplicationId) ?? null
-      : null;
-  const experienceById = new Map(experiences.map((card) => [card.id, card]));
+  const showDetail = detailOpen && (tracked || selectedJob !== undefined);
+  const firstApp = applications[0];
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-4">
+    <div className="space-y-5">
+      <div className={showDetail ? 'hidden space-y-5 md:block' : 'space-y-5'}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">国内技术岗推荐</h2>
+          <div className="flex items-center gap-3 sm:gap-5">
+            <h1 className="page-title">{tracked ? '已跟进' : '国内技术岗'}</h1>
+            {tracked ? (
+              <button onClick={browse} className="flex items-center gap-1 text-sm text-primary">
+                <ArrowLeft size={15} /> 推荐岗位
+              </button>
+            ) : firstApp && (
+              <button
+                onClick={() => onViewChange({ applicationId: firstApp.id, detailOpen: false })}
+                className="flex items-center gap-1.5 text-sm text-default-500 hover:text-primary"
+                aria-label={`已跟进 ${applications.length}`}
+              >
+                <Bookmark size={15} /> <span className="hidden min-[385px]:inline">已跟进</span>{applications.length}
+              </button>
+            )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-3">
+            {!tracked && !offlineMode && (filtered || recommendations.length > 0) && (
+              <Button
+                variant="light"
+                className="h-9 min-w-0 gap-1.5 px-2 text-default-600"
+                isLoading={syncingPool || syncPending}
+                startContent={!syncingPool && !syncPending && <RefreshCw size={15} />}
+                onPress={() => void handleSyncDomesticPool()}
+                aria-label="同步岗位"
+              >
+                <span className="hidden sm:inline">同步岗位</span>
+              </Button>
+            )}
             <Button
-              size="sm"
-              variant="flat"
-              isLoading={syncingPool}
-              startContent={!syncingPool ? <RefreshCw className="h-3.5 w-3.5" /> : undefined}
-              onPress={() => void handleSyncDomesticPool()}
-            >
-              同步岗位
-            </Button>
-            <Button
-              size="sm"
               color="primary"
-              startContent={<Plus className="h-3.5 w-3.5" />}
-              onPress={() => {
-                setCreateError(null);
-                setCustomModalOpen(true);
-              }}
+              aria-label="添加岗位"
+              className="h-9 min-w-0 gap-1.5 px-2.5 min-[350px]:px-3.5 sm:h-10"
+              startContent={<Plus size={17} />}
+              onPress={() => { setCreateError(null); setCustomModalOpen(true); }}
             >
-              贴入 JD
+              <span className="hidden min-[350px]:inline">添加岗位</span>
             </Button>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {DOMESTIC_CITY_CHIPS.map((city) => {
-              const active = cityFilter === city.value;
-              return (
-                <Button
+        {!tracked && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex max-w-full items-center gap-0.5 overflow-x-auto" role="group" aria-label="意向城市">
+              {DOMESTIC_CITY_CHIPS.map((city) => (
+                <button
                   key={city.value}
-                  size="sm"
-                  radius="full"
-                  color={active ? 'primary' : 'default'}
-                  variant={active ? 'solid' : 'flat'}
-                  className="h-7 min-w-0 px-3 text-xs"
-                  onPress={() => setCityFilter(city.value)}
+                  className="filter-option"
+                  aria-pressed={cityFilter === city.value}
+                  onClick={() => setCityFilter(city.value)}
                 >
                   {city.label}
-                </Button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              aria-label="筛选岗位来源"
-              size="sm"
-              variant="bordered"
-              className="w-36"
-              selectedKeys={[sourceFilter]}
-              onSelectionChange={(keys) => {
-                if (keys === 'all') {
-                  return;
-                }
-                const first = Array.from(keys)[0];
-                const raw = first !== undefined ? String(first) : 'ALL';
-                if (raw === 'ALL') {
-                  setSourceFilter('ALL');
-                  return;
-                }
-                const matched = ALL_JOB_SOURCES.find((src) => src === raw);
-                if (matched) {
-                  setSourceFilter(matched);
-                }
-              }}
-            >
-              {[
-                { key: 'ALL', label: '全部来源' },
-                ...ALL_JOB_SOURCES.map((source) => ({
-                  key: source,
-                  label: JOB_SOURCE_LABELS[source]
-                }))
-              ].map((opt) => (
-                <SelectItem key={opt.key}>{opt.label}</SelectItem>
+                </button>
               ))}
-            </Select>
-
-            <Input
-              size="sm"
-              variant="bordered"
-              isClearable
-              className="w-48"
-              placeholder="搜公司或技能"
-              startContent={<Search className="h-3.5 w-3.5 text-default-400" />}
-              value={queryFilter}
-              onValueChange={setQueryFilter}
-            />
-          </div>
-        </div>
-
-        {actionError && (
-          <AlertBanner tone="error" message={actionError} onDismiss={() => setActionError(null)} />
-        )}
-
-        {loading ? (
-          <Card shadow="sm" className="border border-default-200/80">
-            <CardBody className="flex flex-row items-center justify-center gap-3 py-12">
-              <Spinner size="sm" />
-              <span className="text-small text-default-500">正在加载推荐岗位...</span>
-            </CardBody>
-          </Card>
-        ) : recommendations.length === 0 ? (
-          <Card shadow="sm" className="border border-default-200/80">
-            <CardBody className="items-center gap-2 py-12 text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-default-100 text-default-500">
-                <Briefcase className="h-5 w-5" />
-              </div>
-              <p className="text-medium font-semibold text-foreground">
-                {offlineMode ? '后端服务尚未连接' : '暂无符合条件的岗位'}
-              </p>
-              <p className="max-w-xl text-small text-default-500">
-                {offlineMode
-                  ? '启动 8080 端口后端后，即可自动同步国内技术岗并生成技能匹配分析。'
-                  : '点击右上角「同步岗位」拉取 V2EX、RubyChina 与国内校招岗位，或直接「贴入 JD」。'}
-              </p>
-              {offlineMode && (
-                <Button
-                  size="sm"
-                  color="primary"
-                  variant="flat"
-                  className="mt-2"
-                  onPress={() => void loadWorkspaceData()}
-                >
-                  重新连接
-                </Button>
-              )}
-            </CardBody>
-          </Card>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {recommendations.map((item) => {
-              const isSelected =
-                (studioFocus.kind === 'pool' && studioFocus.poolId === item.id) ||
-                (studioFocus.kind === 'application' &&
-                  item.alreadyTrackedApplicationId === studioFocus.applicationId);
-              return (
-                <Card
-                  key={item.id}
-                  isPressable
-                  shadow="sm"
-                  onPress={() => {
-                    if (item.alreadyTrackedApplicationId !== null) {
-                      onSelectApplication(item.alreadyTrackedApplicationId);
-                      setStudioFocus({
-                        kind: 'application',
-                        applicationId: item.alreadyTrackedApplicationId
-                      });
-                    } else {
-                      setStudioFocus({ kind: 'pool', poolId: item.id });
-                    }
-                  }}
-                  className={`border text-left transition ${
-                    isSelected
-                      ? 'border-primary ring-2 ring-primary/20'
-                      : 'border-default-200/80 hover:border-primary/50'
-                  }`}
-                >
-                  <CardHeader className="flex items-start justify-between gap-3 pb-1">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-medium font-semibold text-foreground">
-                        {item.title}
-                      </h3>
-                      <p className="truncate text-tiny text-default-500">
-                        {[item.organization, item.city, item.salaryRange].filter(Boolean).join(' · ')}
-                      </p>
-                    </div>
-                    <Chip
-                      size="sm"
-                      variant="flat"
-                      color={item.matchScore >= 80 ? 'success' : 'warning'}
-                      className="shrink-0 font-semibold"
-                    >
-                      {item.matchScore}% 匹配
-                    </Chip>
-                  </CardHeader>
-
-                  <CardBody className="py-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      {item.cityMatched && (
-                        <Chip size="sm" variant="flat" color="primary">
-                          同城
-                        </Chip>
-                      )}
-                      {item.matchedSkills.slice(0, 3).map((skill) => (
-                        <Chip key={skill} size="sm" variant="flat" color="success">
-                          {skill}
-                        </Chip>
-                      ))}
-                      {item.missingSkills.slice(0, 2).map((skill) => (
-                        <Chip key={skill} size="sm" variant="flat" color="danger">
-                          缺 {skill}
-                        </Chip>
-                      ))}
-                    </div>
-                  </CardBody>
-
-                  <Divider />
-
-                  <CardFooter className="flex items-center justify-between gap-2 py-2.5 text-tiny">
-                    <div className="flex items-center gap-2 text-default-500">
-                      <span>{JOB_SOURCE_LABELS[item.source]}</span>
-                      {item.sourceUrl && (
-                        <Link
-                          isExternal
-                          showAnchorIcon
-                          href={item.sourceUrl}
-                          size="sm"
-                          className="text-tiny"
-                        >
-                          原帖
-                        </Link>
-                      )}
-                    </div>
-
-                    {item.alreadyTrackedApplicationId !== null ? (
-                      <span className="inline-flex items-center gap-1 font-medium text-primary">
-                        <span>查看定制简历</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="light"
-                        color="primary"
-                        isLoading={trackingPoolId === item.id}
-                        className="h-7 px-2 text-tiny font-medium"
-                        onPress={() => void handleTrackPoolItem(item)}
-                      >
-                        + 加入看板
-                      </Button>
-                    )}
-                  </CardFooter>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {applications.length > 0 && (
-        <section className="space-y-2">
-          <p className="text-small font-medium text-default-600">
-            已跟进岗位（{applications.length}）
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {applications.map((app) => {
-              const active =
-                studioFocus.kind === 'application' && studioFocus.applicationId === app.id;
-              return (
-                <Button
-                  key={app.id}
-                  size="sm"
-                  variant={active ? 'solid' : 'bordered'}
-                  color={active ? 'primary' : 'default'}
-                  onPress={() => {
-                    onSelectApplication(app.id);
-                    setStudioFocus({ kind: 'application', applicationId: app.id });
-                  }}
-                >
-                  <span>{app.organization}</span>
-                  <span className="opacity-60">·</span>
-                  <span className="max-w-[160px] truncate">{app.targetTitle}</span>
-                  <span className="font-mono text-tiny opacity-80">
-                    {app.latestMatchScore === null ? '--' : `${app.latestMatchScore}%`}
-                  </span>
-                </Button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {selectedPoolItem && (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardBody className="grid gap-6 p-5 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-medium font-semibold text-foreground">岗位匹配诊断</h3>
-                <Chip size="sm" variant="flat" color="primary">
-                  {JOB_SOURCE_LABELS[selectedPoolItem.source]}
-                </Chip>
-              </div>
-
-              <div>
-                <p className="text-medium font-semibold text-foreground">{selectedPoolItem.title}</p>
-                <p className="text-small text-default-500">
-                  {[selectedPoolItem.organization, selectedPoolItem.city, selectedPoolItem.salaryRange]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              </div>
-
-              <Progress
-                label="当前档案匹配度"
-                showValueLabel
-                value={selectedPoolItem.matchScore}
-                color={selectedPoolItem.matchScore >= 80 ? 'success' : 'warning'}
-              />
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  color="primary"
-                  isLoading={trackingPoolId === selectedPoolItem.id}
-                  startContent={
-                    trackingPoolId !== selectedPoolItem.id ? (
-                      <Sparkles className="h-4 w-4" />
-                    ) : undefined
-                  }
-                  onPress={() => void handleTrackPoolItem(selectedPoolItem)}
-                >
-                  加入看板并生成定制简历
-                </Button>
-                {selectedPoolItem.sourceUrl && (
-                  <Button
-                    as={Link}
-                    isExternal
-                    showAnchorIcon
-                    href={selectedPoolItem.sourceUrl}
-                    variant="bordered"
-                  >
-                    查看原帖
-                  </Button>
-                )}
-              </div>
             </div>
-
-            <div className="space-y-4 lg:col-span-7">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl bg-success-50/70 p-3.5">
-                  <p className="text-tiny font-semibold text-success-700">
-                    已命中技能（{selectedPoolItem.matchedSkills.length}）
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {selectedPoolItem.matchedSkills.length === 0 ? (
-                      <span className="text-tiny text-default-500">暂未命中，可先补充个人技能。</span>
-                    ) : (
-                      selectedPoolItem.matchedSkills.map((skill) => (
-                        <Chip key={skill} size="sm" variant="flat" color="success">
-                          {skill}
-                        </Chip>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-danger-50/70 p-3.5">
-                  <p className="text-tiny font-semibold text-danger-700">
-                    缺失技能（{selectedPoolItem.missingSkills.length}）
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {selectedPoolItem.missingSkills.length === 0 ? (
-                      <span className="text-tiny text-success-700">岗位核心技能已全部覆盖。</span>
-                    ) : (
-                      selectedPoolItem.missingSkills.map((skill) => (
-                        <Chip key={skill} size="sm" variant="flat" color="danger">
-                          {skill}
-                        </Chip>
-                      ))
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-default-100/70 p-4">
-                <p className="text-tiny font-semibold text-default-500">岗位描述</p>
-                <p className="mt-1.5 whitespace-pre-wrap text-small leading-relaxed text-default-700">
-                  {selectedPoolItem.description}
-                </p>
-              </div>
-            </div>
-          </CardBody>
-        </Card>
-      )}
-
-      {selectedApplication && (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardHeader className="flex flex-wrap items-start justify-between gap-4 px-5 pt-5">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-lg font-semibold text-foreground">
-                  {selectedApplication.targetTitle}
-                </h3>
-                <Chip
-                  size="sm"
-                  variant="flat"
-                  color={STAGE_PRESENTATION[selectedApplication.stage].chipColor}
-                >
-                  {STAGE_PRESENTATION[selectedApplication.stage].label}
-                </Chip>
-                {matchReport && <AiModeBadge mode={matchReport.aiMode} />}
-              </div>
-              <p className="mt-1 text-small text-default-500">
-                {selectedApplication.organization} ·{' '}
-                {APPLICATION_TYPE_LABELS[selectedApplication.applicationType]}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full min-w-0 gap-2 sm:w-auto">
               <Input
-                type="number"
+                aria-label="搜索岗位、公司或技能"
                 size="sm"
                 variant="bordered"
-                aria-label="精选经历段数"
-                className="w-24"
-                startContent={<span className="text-tiny text-default-400">Top</span>}
-                value={rerunTopN}
-                onValueChange={setRerunTopN}
+                isClearable
+                className="min-w-0 flex-1 sm:w-60 sm:flex-none"
+                classNames={{ inputWrapper: 'h-9 px-3 border-default-200', input: 'text-sm' }}
+                placeholder="搜岗位或技能"
+                startContent={<Search size={16} className="mr-1 shrink-0 text-default-500" />}
+                value={queryFilter}
+                onValueChange={setQueryFilter}
               />
-              <Button
+              <Select
+                aria-label="筛选岗位来源"
                 size="sm"
-                variant="flat"
-                isLoading={rerunning}
-                startContent={!rerunning ? <RefreshCw className="h-3.5 w-3.5" /> : undefined}
-                onPress={() => void handleRerunMatch()}
+                variant="bordered"
+                className="w-[120px] sm:w-40"
+                classNames={{ trigger: 'h-9 border-default-200', value: 'text-sm' }}
+                startContent={<SlidersHorizontal size={15} className="hidden shrink-0 text-default-500 sm:block" />}
+                selectedKeys={[sourceFilter]}
+                disallowEmptySelection
+                onSelectionChange={(keys) => {
+                  if (keys === 'all') return;
+                  setSourceFilter(ALL_JOB_SOURCES.find((src) => keys.has(src)) ?? 'ALL');
+                }}
               >
-                重新匹配
-              </Button>
-              <Button
-                size="sm"
-                color="primary"
-                startContent={<Sparkles className="h-3.5 w-3.5" />}
-                onPress={() => onOpenInPipeline(selectedApplication.id)}
-              >
-                去看板推进
-              </Button>
+                {[
+                  { key: 'ALL', label: '全部来源' },
+                  ...ALL_JOB_SOURCES.map((source) => ({ key: source, label: JOB_SOURCE_LABELS[source] }))
+                ].map((opt) => (
+                  <SelectItem key={opt.key}>{opt.label}</SelectItem>
+                ))}
+              </Select>
             </div>
-          </CardHeader>
+          </div>
+        )}
+      </div>
 
-          <Divider />
-
-          <CardBody className="space-y-4 p-5">
-            {reportNotice && <AlertBanner tone="info" message={reportNotice} />}
-
-            {loadingReport ? (
-              <div className="flex items-center justify-center gap-2 py-8">
-                <Spinner size="sm" />
-                <span className="text-small text-default-500">正在加载定制简历...</span>
-              </div>
-            ) : matchReport ? (
-              <div className="grid gap-6 lg:grid-cols-12">
-                <div className="space-y-4 lg:col-span-5">
-                  <div className="rounded-2xl bg-default-100/80 p-4">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-small text-default-600">综合匹配度</span>
-                      <span className="text-tiny text-default-400">
-                        {formatTimestamp(matchReport.generatedAt)}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-3xl font-bold text-primary">{matchReport.matchScore}%</p>
-                    <Progress
-                      aria-label="匹配度"
-                      value={matchReport.matchScore}
-                      color={matchReport.matchScore >= 80 ? 'success' : 'primary'}
-                      className="mt-2"
-                    />
-                    <p className="mt-2 text-tiny text-default-500">
-                      已从经历库精选 {matchReport.selectedCardIds.length} 段高相关经历
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-success-50/70 p-3.5">
-                    <p className="text-tiny font-semibold text-success-700">
-                      已命中技能（{matchReport.matchedSkills.length}）
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {matchReport.matchedSkills.length === 0 ? (
-                        <span className="text-tiny text-default-500">暂无重合技能。</span>
-                      ) : (
-                        matchReport.matchedSkills.map((skill) => (
-                          <Chip key={skill} size="sm" variant="flat" color="success">
-                            {skill}
-                          </Chip>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-danger-50/70 p-3.5">
-                    <p className="text-tiny font-semibold text-danger-700">
-                      缺失技能（{matchReport.missingSkills.length}）
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {matchReport.missingSkills.length === 0 ? (
-                        <span className="text-tiny text-success-700">JD 关键技能已全部覆盖。</span>
-                      ) : (
-                        matchReport.missingSkills.map((skill) => (
-                          <Chip key={skill} size="sm" variant="flat" color="danger">
-                            {skill}
-                          </Chip>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  {matchReport.selectedCardIds.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="text-tiny font-semibold text-default-500">选用的经历卡片</p>
-                      {matchReport.selectedCardIds.map((cardId, index) => {
-                        const card = experienceById.get(cardId);
-                        return (
-                          <div
-                            key={cardId}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-default-200 px-3 py-2 text-small"
-                          >
-                            <span className="font-medium text-foreground">
-                              #{index + 1} {card ? card.title : `经历卡片 #${cardId}`}
-                            </span>
-                            <span className="truncate text-tiny text-default-400">
-                              {card ? card.skills.slice(0, 3).join(' · ') : '已移除'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-3 lg:col-span-7">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-medium font-semibold text-foreground">定制简历预览</h4>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="flat"
-                        startContent={
-                          copied ? (
-                            <Check className="h-3.5 w-3.5 text-success" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )
-                        }
-                        onPress={() => void handleCopyMarkdown()}
-                      >
-                        {copied ? '已复制' : '复制'}
-                      </Button>
-                      <Button
-                        size="sm"
-                        color="primary"
-                        startContent={<Download className="h-3.5 w-3.5" />}
-                        onPress={() =>
-                          downloadMarkdownFile(
-                            `resume-${selectedApplication.organization.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`,
-                            matchReport.tailoredResumeMarkdown
-                          )
-                        }
-                      >
-                        下载 .md
-                      </Button>
-                    </div>
-                  </div>
-                  <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded-2xl border border-default-200 bg-default-50 p-4 font-mono text-xs leading-relaxed text-default-800">
-                    {matchReport.tailoredResumeMarkdown}
-                  </pre>
-                </div>
-              </div>
-            ) : null}
-          </CardBody>
-        </Card>
+      {actionError && (
+        <AlertBanner tone="error" message={actionError} onDismiss={() => setActionError(null)} />
       )}
 
+      {tracked && !application ? (
+        <EmptyState title="暂时找不到这条投递记录" action="返回推荐" onAction={browse} />
+      ) : !tracked && !selectedJob ? (
+        loading || (!filtered && (syncingPool || syncPending)) ? (
+          <div className="flex h-64 items-center justify-center"><Spinner aria-label="加载岗位" /></div>
+        ) : offlineMode ? (
+          <EmptyState title="暂时无法获取推荐岗位" action="重新连接" onAction={onDataChanged} />
+        ) : filtered ? (
+          <EmptyState title="没有符合筛选条件的岗位" action="清除筛选" onAction={clearFilters} />
+        ) : (
+          <EmptyState title="还没有推荐岗位" action="同步国内技术岗" onAction={handleSyncDomesticPool} />
+        )
+      ) : (
+        <div className="grid items-start gap-5 md:grid-cols-[minmax(295px,35%)_minmax(0,1fr)]">
+          <section
+            ref={listRef}
+            aria-label={tracked ? '已跟进岗位' : '岗位列表'}
+            aria-busy={loading}
+            className={`overflow-hidden rounded-large border border-default-200 bg-white md:sticky md:top-[88px] ${showDetail ? 'hidden md:block' : ''}`}
+          >
+            <div className="flex items-center justify-between border-b border-default-200 px-5 py-3 text-[13px] text-default-500">
+              <span>{tracked ? applications.length : recommendations.length} 个岗位</span>
+              {loading ? <Spinner size="sm" /> : <span>{tracked ? '投递进度' : '匹配度'}</span>}
+            </div>
+            <div className="divide-y divide-default-200/80 md:max-h-[calc(100dvh-155px)] md:overflow-y-auto">
+              {tracked ? applications.map((app) => (
+                <JobRow
+                  key={app.id}
+                  selected={app.id === applicationId}
+                  title={app.targetTitle}
+                  summary={app.organization}
+                  status={STAGE_PRESENTATION[app.stage].label}
+                  onClick={() => onViewChange({ applicationId: app.id, detailOpen: true })}
+                />
+              )) : recommendations.map((job) => (
+                <JobRow
+                  key={job.id}
+                  selected={job.id === selectedJob?.id}
+                  title={job.title}
+                  summary={[job.organization, cityName(job.city), job.salaryRange].filter(Boolean).join(' · ')}
+                  status={`${job.matchScore}%`}
+                  saved={job.alreadyTrackedApplicationId !== null}
+                  onClick={() => {
+                    setPoolId(job.id);
+                    onViewChange({ applicationId: null, detailOpen: true });
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+
+          <div className={`min-w-0 ${showDetail ? '' : 'hidden md:block'}`}>
+            <button onClick={() => onViewChange({ applicationId, detailOpen: false })} className="mb-4 flex items-center gap-2 text-sm text-primary md:hidden">
+              <ArrowLeft size={16} /> 返回列表
+            </button>
+            {application ? (
+              <MatchReport
+                key={application.id}
+                application={application}
+                experiences={experiences}
+                refreshToken={refreshToken}
+                onOpenInPipeline={onOpenInPipeline}
+                onTrackJob={onTrackJob}
+              />
+            ) : selectedJob && (
+              <article className="rounded-large border border-default-200 bg-white px-5 sm:px-8">
+                <div className="flex items-start justify-between gap-4 py-6 sm:py-8">
+                  <div className="min-w-0">
+                    <p className="mb-2 text-sm font-medium text-default-600">{selectedJob.organization}</p>
+                    <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{selectedJob.title}</h2>
+                    <div className="mt-3 text-sm leading-6 text-default-600">
+                      {cityName(selectedJob.city)} · {APPLICATION_TYPE_LABELS[selectedJob.applicationType]}
+                      {selectedJob.salaryRange && (
+                        <span className="block font-medium text-foreground sm:inline">
+                          <span className="hidden sm:inline"> · </span>{selectedJob.salaryRange}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <Score value={selectedJob.matchScore} />
+                </div>
+                <SkillSummary match={selectedJob} />
+                <div className="py-6">
+                  <h3 className="mb-3 font-semibold">岗位描述</h3>
+                  <p className="whitespace-pre-wrap text-[15px] leading-[1.9] text-default-700">{selectedJob.description}</p>
+                  <div className="mt-5 flex flex-wrap items-center gap-3 text-[13px] text-default-500">
+                    {selectedJob.sourceUrl ? (
+                      <Link isExternal href={selectedJob.sourceUrl} className="gap-1 text-[13px]">
+                        {JOB_SOURCE_LABELS[selectedJob.source]} <ArrowUpRight size={14} />
+                      </Link>
+                    ) : JOB_SOURCE_LABELS[selectedJob.source]}
+                    <span>{formatTimestamp(selectedJob.fetchedAt)} 同步</span>
+                  </div>
+                </div>
+                <div className="sticky bottom-0 flex justify-end border-t border-default-200 bg-white py-4 sm:py-5">
+                  {selectedJob.alreadyTrackedApplicationId === null ? (
+                    <Button
+                      color="primary"
+                      className="w-full sm:w-auto"
+                      isLoading={trackingPoolId === selectedJob.id}
+                      startContent={trackingPoolId !== selectedJob.id && <Bookmark size={16} />}
+                      onPress={() => void handleTrackPoolItem(selectedJob)}
+                    >
+                      加入看板并生成简历
+                    </Button>
+                  ) : (
+                    <Button color="primary" className="w-full sm:w-auto" endContent={<ArrowRight size={16} />}
+                      onPress={() => onViewChange({ applicationId: selectedJob.alreadyTrackedApplicationId, detailOpen: true })}>
+                      查看定制简历
+                    </Button>
+                  )}
+                </div>
+              </article>
+            )}
+          </div>
+        </div>
+      )}
       <Drawer
         isOpen={customModalOpen}
         onOpenChange={(isOpen) => {
@@ -955,20 +476,9 @@ export function JdMatchPage({
           {(closeModal) => (
             <>
               <DrawerHeader className="flex flex-col gap-1 border-b border-default-200">
-                <span>贴入自定义 JD 或申研项目</span>
-                <span className="text-tiny font-normal text-default-500">
-                  保存后自动分析技能差距，并从经历库挑选最契合的经历拼装定制简历
-                </span>
+                添加岗位
               </DrawerHeader>
               <DrawerBody className="gap-4 py-5">
-                {createError && (
-                  <AlertBanner
-                    tone="error"
-                    message={createError}
-                    onDismiss={() => setCreateError(null)}
-                  />
-                )}
-
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Select
                     label="投递类型"
@@ -1028,7 +538,7 @@ export function JdMatchPage({
                     label="公司或院校"
                     labelPlacement="outside"
                     variant="bordered"
-                    placeholder="字节跳动 / 蚂蚁集团 / ETH Zurich"
+                    placeholder="公司或学校名称"
                     value={organization}
                     onValueChange={setOrganization}
                   />
@@ -1036,7 +546,7 @@ export function JdMatchPage({
 
                 <Input
                   type="number"
-                  label="精选经历段数（1-10）"
+                  label="简历选用经历数（1–10）"
                   labelPlacement="outside"
                   variant="bordered"
                   value={topNText}
@@ -1045,17 +555,18 @@ export function JdMatchPage({
 
                 <Textarea
                   isRequired
-                  label="岗位 JD 或招生要求"
+                  label="岗位描述或招生要求"
                   labelPlacement="outside"
                   variant="bordered"
                   minRows={7}
-                  description="支持 20 至 20,000 字"
+                  description={`至少 20 字 · ${countCodePoints(description)} / 20,000`}
                   placeholder="粘贴岗位要求或申研条件..."
                   value={description}
                   onValueChange={setDescription}
                 />
               </DrawerBody>
-              <DrawerFooter className="border-t border-default-200">
+              <DrawerFooter className="flex-wrap border-t border-default-200">
+                {createError && <AlertBanner tone="error" message={createError} />}
                 <Button variant="flat" onPress={closeModal}>
                   取消
                 </Button>
@@ -1065,13 +576,219 @@ export function JdMatchPage({
                   startContent={!creating ? <Plus className="h-4 w-4" /> : undefined}
                   onPress={() => void handleCreateCustomApplication()}
                 >
-                  保存并运行匹配
+                  保存并匹配
                 </Button>
               </DrawerFooter>
             </>
           )}
         </DrawerContent>
       </Drawer>
+    </div>
+  );
+}
+
+function cityName(city: string) {
+  return DOMESTIC_CITY_CHIPS.find((option) => option.value === city)?.label ?? city;
+}
+
+interface JobRowProps {
+  readonly selected: boolean;
+  readonly title: string;
+  readonly summary: string;
+  readonly status: string;
+  readonly saved?: boolean;
+  readonly onClick: () => void;
+}
+
+function JobRow({ selected, title, summary, status, saved, onClick }: JobRowProps) {
+  return (
+    <button
+      onClick={onClick}
+      aria-current={selected}
+      className="flex w-full scroll-mt-28 items-start justify-between gap-3 px-5 py-[18px] text-left transition-colors hover:bg-default-50 md:aria-[current=true]:bg-primary-50 md:aria-[current=true]:shadow-[inset_3px_0_0_#14604d]"
+    >
+      <span className="min-w-0">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate text-[15px] font-semibold">{title}</span>
+          {saved && <Bookmark size={13} aria-label="已跟进" fill="currentColor" className="shrink-0 text-primary" />}
+        </span>
+        <span className="mt-1.5 block truncate text-[13px] text-default-500">{summary}</span>
+      </span>
+      <span className="shrink-0 text-sm font-semibold leading-[22px] text-primary">{status}</span>
+    </button>
+  );
+}
+
+function Score({ value }: { readonly value: number }) {
+  return (
+    <div className="flex shrink-0 flex-col items-center gap-1">
+      <CircularProgress
+        aria-label="匹配度"
+        value={value}
+        showValueLabel
+        strokeWidth={2.5}
+        classNames={{ svg: 'h-16 w-16 sm:h-[76px] sm:w-[76px]', value: 'text-lg font-semibold text-primary', track: 'stroke-primary-100' }}
+      />
+      <span className="text-xs text-default-500">匹配度</span>
+    </div>
+  );
+}
+
+function SkillSummary({ match }: { readonly match: JobPoolRecommendationResponse | MatchReportResponse }) {
+  return (
+    <dl className="space-y-3 border-y border-default-200 py-5 text-sm">
+      {[
+        { label: '已匹配', items: match.matchedSkills, color: 'bg-primary-50 text-primary' },
+        { label: '待补充', items: match.missingSkills, color: 'bg-[#fcf3e5] text-[#905720]' }
+      ].map(({ label, items, color }) => (
+        <div key={label} className="flex items-start gap-4 sm:gap-6">
+          <dt className="shrink-0 py-1 text-default-500">{label}</dt>
+          <dd className="flex flex-wrap gap-2">
+            {items.length === 0 ? <span className="py-1">—</span> : items.map((skill) => (
+              <span key={skill} className={`rounded-md px-2.5 py-1 text-[13px] font-medium ${color}`}>
+                {skill}
+              </span>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+interface ReportProps extends Pick<JdMatchPageProps, 'experiences' | 'refreshToken' | 'onOpenInPipeline' | 'onTrackJob'> {
+  readonly application: ApplicationSummaryResponse;
+}
+
+function MatchReport({ application, experiences, refreshToken, onOpenInPipeline, onTrackJob }: ReportProps) {
+  const [report, setReport] = useState<MatchReportResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [topN, setTopN] = useState(String(application.topN));
+  const [rerunning, setRerunning] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setNotice(null);
+    void getMatchReport(application.id)
+      .then((data) => { if (active) setReport(data); })
+      .catch((err) => {
+        if (!active) return;
+        setNotice(err instanceof ApiClientError && err.status === 404
+          ? '简历尚未生成，请稍候或重新匹配。'
+          : '暂时无法读取匹配报告。');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [application.id, refreshToken]);
+
+  const rematch = async () => {
+    setRerunning(true);
+    setNotice(null);
+    try {
+      const accepted = await rerunMatch(application.id, Number(topN));
+      onTrackJob(accepted.jobId, accepted.jobType, `${application.organization} · 重新匹配`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '重新匹配失败。');
+    } finally {
+      setRerunning(false);
+    }
+  };
+
+  const copyMarkdown = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setNotice('无法写入剪贴板，请下载 .md 文件。');
+    }
+  };
+
+  return (
+    <article className="rounded-large border border-default-200 bg-white p-5 sm:p-8">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-default-600">
+            {application.organization} · {STAGE_PRESENTATION[application.stage].label}
+            {report && <AiModeBadge mode={report.aiMode} />}
+          </div>
+          <h2 className="mt-2 text-xl font-semibold tracking-tight sm:text-2xl">{application.targetTitle}</h2>
+          <button className="mt-3 flex items-center gap-1 text-sm text-primary" onClick={() => onOpenInPipeline(application.id)}>
+            查看投递进度 <ArrowRight size={14} />
+          </button>
+        </div>
+        {report && <Score value={report.matchScore} />}
+      </div>
+      <div className="my-5 flex flex-wrap items-center gap-2">
+        <Select
+          aria-label="精选经历段数"
+          className="w-40"
+          size="sm"
+          variant="bordered"
+          disallowEmptySelection
+          selectedKeys={[topN]}
+          onChange={(event) => setTopN(event.target.value)}
+        >
+          {Array.from({ length: 10 }, (_, i) => (
+            <SelectItem key={String(i + 1)}>{`选用 ${i + 1} 段经历`}</SelectItem>
+          ))}
+        </Select>
+        <Button size="sm" variant="bordered" isLoading={rerunning} onPress={() => void rematch()}>
+          重新匹配
+        </Button>
+      </div>
+      {notice && <AlertBanner tone="info" message={notice} />}
+      {loading ? <Spinner className="w-full py-8" /> : report && (
+        <>
+          <SkillSummary match={report} />
+          {report.selectedCardIds.length > 0 && (
+            <details className="border-b border-default-200 py-4 text-sm">
+              <summary className="cursor-pointer text-default-600">入选经历（{report.selectedCardIds.length}）</summary>
+              {report.selectedCardIds.map((id) => (
+                <p key={id} className="mt-2">{experiences.find((card) => card.id === id)?.title ?? '经历已移除'}</p>
+              ))}
+            </details>
+          )}
+          <div className="my-5 flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-semibold">定制简历</h3>
+            <div className="flex gap-2">
+              <Button size="sm" variant="bordered" startContent={copied ? <Check size={14} /> : <Copy size={14} />}
+                onPress={() => void copyMarkdown(report.tailoredResumeMarkdown)}>
+                {copied ? '已复制' : '复制'}
+              </Button>
+              <Button size="sm" color="primary" startContent={<Download size={14} />}
+                onPress={() => downloadMarkdownFile(`${application.organization}-${application.targetTitle}.md`, report.tailoredResumeMarkdown)}>
+                下载 .md
+              </Button>
+            </div>
+          </div>
+          <ResumePreview markdown={report.tailoredResumeMarkdown} />
+        </>
+      )}
+    </article>
+  );
+}
+
+function ResumePreview({ markdown }: { readonly markdown: string }) {
+  return (
+    <div className="space-y-1 rounded-medium border border-default-200 p-5 text-sm leading-6 text-default-700 sm:p-7">
+      {markdown.split(/\r?\n/).map((line, index) => {
+        if (line.startsWith('# ')) {
+          return <h4 key={index} className="text-xl font-semibold text-foreground">{line.slice(2)}</h4>;
+        }
+        if (line.startsWith('## ')) {
+          return <h5 key={index} className="border-b border-default-200 pb-1 pt-4 font-semibold text-primary">{line.slice(3)}</h5>;
+        }
+        if (line.startsWith('### ')) {
+          return <h6 key={index} className="pt-2 font-semibold text-foreground">{line.slice(4)}</h6>;
+        }
+        if (/^[-*] /.test(line)) {
+          return <p key={index} className="pl-4 -indent-3">• {line.slice(2)}</p>;
+        }
+        return line && <p key={index}>{line}</p>;
+      })}
     </div>
   );
 }

@@ -1,180 +1,104 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Accordion,
   AccordionItem,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Chip,
-  Divider,
   Input,
   Select,
   SelectItem,
   Spinner,
   Textarea
 } from '@heroui/react';
-import { Clock, Kanban, MessageSquarePlus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUpRight, BookOpen, NotebookPen, Trash2 } from 'lucide-react';
 import {
   ApiClientError,
   createInterviewNote,
   deleteApplication,
   getApplicationDetail,
-  listApplications,
   updateApplicationStage
 } from '../api/client';
 import type {
   ApplicationDetailResponse,
   ApplicationStage,
-  ApplicationSummaryResponse,
-  AsyncJobResponse,
-  AsyncJobType
+  ApplicationSummaryResponse
 } from '../api/types';
 import { AiModeBadge } from '../components/AiModeBadge';
+import type { TrackJob } from '../hooks/useJobPoller';
 import { AlertBanner } from '../components/AlertBanner';
+import { EmptyState } from '../components/EmptyState';
 import {
   ALL_STAGES,
   APPLICATION_TYPE_LABELS,
   STAGE_PRESENTATION,
+  formatAiModeLabel,
   formatTimestamp,
   parseTagList,
   validateInterviewNoteInput
 } from '../lib/validation';
 
 interface PipelinePrepPageProps {
+  readonly applications: readonly ApplicationSummaryResponse[] | null | undefined;
   readonly refreshToken: number;
   readonly selectedApplicationId: number | null;
   readonly onSelectApplication: (id: number | null) => void;
   readonly onOpenInMatch: (id: number) => void;
-  readonly onTrackJob: (
-    jobId: string,
-    jobType: AsyncJobType,
-    label: string,
-    onTerminal?: (result: AsyncJobResponse) => void
-  ) => void;
+  readonly onBrowseJobs: () => void;
+  readonly onTrackJob: TrackJob;
   readonly onDataChanged: () => void;
 }
 
-type ConflictState =
-  | { readonly kind: 'idle' }
-  | { readonly kind: 'conflict'; readonly message: string };
+interface NoteDraft {
+  readonly roundName: string;
+  readonly notes: string;
+  readonly weakTopics: string;
+  readonly selfRating: string;
+}
 
-const RATING_OPTIONS: ReadonlyArray<{ readonly key: string; readonly label: string }> = [
-  { key: '5', label: '5 分 · 很好' },
-  { key: '4', label: '4 分 · 较好' },
-  { key: '3', label: '3 分 · 一般' },
-  { key: '2', label: '2 分 · 欠佳' },
-  { key: '1', label: '1 分 · 困难' }
-];
+const EMPTY_DRAFT: NoteDraft = { roundName: '', notes: '', weakTopics: '', selfRating: '' };
 
 export function PipelinePrepPage({
+  applications,
   refreshToken,
   selectedApplicationId,
   onSelectApplication,
   onOpenInMatch,
+  onBrowseJobs,
   onTrackJob,
   onDataChanged
 }: PipelinePrepPageProps) {
-  const [applications, setApplications] = useState<readonly ApplicationSummaryResponse[]>([]);
-  const [loadingBoard, setLoadingBoard] = useState<boolean>(true);
-  const [offlineMode, setOfflineMode] = useState<boolean>(false);
   const [boardError, setBoardError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<ConflictState>({ kind: 'idle' });
+  const [conflict, setConflict] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<number | null>(null);
-
-  const [detail, setDetail] = useState<ApplicationDetailResponse | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState<boolean>(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-
-  const [roundName, setRoundName] = useState<string>('');
-  const [notesText, setNotesText] = useState<string>('');
-  const [weakTopicsText, setWeakTopicsText] = useState<string>('');
-  const [selfRating, setSelfRating] = useState<string>('');
-  const [noteError, setNoteError] = useState<string | null>(null);
-  const [savingNote, setSavingNote] = useState<boolean>(false);
-
-  const loadBoard = useCallback(async () => {
-    setLoadingBoard(true);
-    setBoardError(null);
-    try {
-      const data = await listApplications();
-      setApplications(data);
-      setOfflineMode(false);
-      if (selectedApplicationId === null && data.length > 0 && data[0]) {
-        onSelectApplication(data[0].id);
-      }
-    } catch {
-      setApplications([]);
-      setOfflineMode(true);
-    } finally {
-      setLoadingBoard(false);
-    }
-  }, [onSelectApplication, selectedApplicationId]);
-
-  const loadDetail = useCallback(async (appId: number) => {
-    setLoadingDetail(true);
-    setDetailError(null);
-    try {
-      const data = await getApplicationDetail(appId);
-      setDetail(data);
-    } catch (err) {
-      setDetail(null);
-      setDetailError(err instanceof Error ? err.message : '加载岗位详情失败。');
-    } finally {
-      setLoadingDetail(false);
-    }
-  }, []);
+  const [drafts, setDrafts] = useState<Record<number, NoteDraft>>({});
+  const selectedCard = useRef<HTMLDivElement>(null);
+  const selected = applications?.find((app) => app.id === selectedApplicationId) ?? applications?.[0];
 
   useEffect(() => {
-    void loadBoard();
-  }, [loadBoard, refreshToken]);
-
-  useEffect(() => {
-    if (selectedApplicationId === null) {
-      setDetail(null);
-      return;
-    }
-    void loadDetail(selectedApplicationId);
-  }, [selectedApplicationId, loadDetail, refreshToken]);
+    selectedCard.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selected?.id, selected?.stage]);
 
   const handleStageChange = async (app: ApplicationSummaryResponse, nextStage: ApplicationStage) => {
     setMovingId(app.id);
-    setConflict({ kind: 'idle' });
+    setConflict(null);
     setBoardError(null);
     try {
       const result = await updateApplicationStage(app.id, {
         stage: nextStage,
         version: app.version
       });
-      await loadBoard();
-      if (selectedApplicationId === app.id) {
-        await loadDetail(app.id);
-      }
+      onSelectApplication(app.id);
       onDataChanged();
 
       if (result.prepJobId) {
-        const targetId = app.id;
         onTrackJob(
           result.prepJobId,
           'INTERVIEW_PREP',
-          `正在为 ${app.organization} 生成${STAGE_PRESENTATION[nextStage].label}高频题包`,
-          (jobResult) => {
-            if (jobResult.status === 'COMPLETED') {
-              void loadBoard();
-              if (selectedApplicationId === targetId) {
-                void loadDetail(targetId);
-              }
-              onDataChanged();
-            }
-          }
+          `${app.organization} · 生成${STAGE_PRESENTATION[nextStage].label}练习题`
         );
       }
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 409) {
-        setConflict({
-          kind: 'conflict',
-          message: `${app.targetTitle} 已在其他页面更新（版本 v${app.version} 过期），请刷新后重试。`
-        });
+        setConflict(`${app.organization}的${app.targetTitle}进度已有更新，请刷新后重试。`);
       } else {
         setBoardError(err instanceof Error ? err.message : '更新进度失败。');
       }
@@ -183,16 +107,220 @@ export function PipelinePrepPage({
     }
   };
 
-  const handleAddNote = async () => {
-    if (!detail) {
+  const handleDeleteApplication = async (app: ApplicationSummaryResponse) => {
+    if (!window.confirm(`删除「${app.organization} · ${app.targetTitle}」的投递记录？相关简历、练习题和复盘也将删除。`)) {
       return;
     }
-    const parsedRating = selfRating.trim() === '' ? null : Number(selfRating);
-    const validationError = validateInterviewNoteInput({
-      roundName,
-      notes: notesText,
-      selfRating: parsedRating
-    });
+    try {
+      await deleteApplication(app.id);
+      onSelectApplication(null);
+      onDataChanged();
+    } catch (err) {
+      setBoardError(err instanceof Error ? err.message : '删除投递记录失败。');
+    }
+  };
+
+  return (
+    <div className="min-w-0 space-y-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 className="page-title">投递看板</h1>
+        {applications && applications.length > 0 && (
+          <span className="text-sm tabular-nums text-default-500">共 {applications.length} 个岗位</span>
+        )}
+      </div>
+
+      {conflict && (
+        <AlertBanner
+          tone="warning"
+          message={conflict}
+          actionLabel="刷新进度"
+          onAction={() => {
+            setConflict(null);
+            onDataChanged();
+          }}
+        />
+      )}
+      {boardError && (
+        <AlertBanner tone="error" message={boardError} onDismiss={() => setBoardError(null)} />
+      )}
+
+      {applications === null ? (
+        <EmptyState title="暂时无法加载投递记录" action="重新连接" onAction={onDataChanged} />
+      ) : !applications ? (
+        <div className="flex justify-center py-12">
+          <Spinner size="sm" aria-label="正在加载投递记录" />
+        </div>
+      ) : !selected ? (
+        <EmptyState title="还没有投递记录" action="浏览岗位" onAction={onBrowseJobs} />
+      ) : (
+        <>
+          <div className="flex justify-between overflow-x-auto sm:hidden [&_button]:px-2" role="group" aria-label="选择投递阶段">
+            {ALL_STAGES.map((stage) => {
+              const first = applications.find((app) => app.stage === stage);
+              return first && (
+                <button key={stage} aria-pressed={stage === selected.stage} className="filter-option"
+                  onClick={() => onSelectApplication(first.id)}>
+                  {STAGE_PRESENTATION[stage].shortLabel}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-label="投递阶段"
+            className="grid max-h-60 grid-cols-1 gap-3 overflow-auto sm:max-h-96 sm:snap-x sm:auto-cols-[minmax(10rem,1fr)] sm:grid-flow-col sm:grid-cols-none xl:auto-cols-fr"
+          >
+            {ALL_STAGES.map((stage) => {
+              const items = applications.filter((app) => app.stage === stage);
+              return (
+                <section
+                  key={stage}
+                  className={`min-w-0 snap-start space-y-2 ${!items.length ? 'hidden xl:block' : stage !== selected.stage ? 'hidden sm:block' : ''}`}
+                >
+                  <h2 className="hidden items-center justify-between gap-2 px-1 pb-1 text-sm font-medium sm:flex">
+                    {STAGE_PRESENTATION[stage].shortLabel}
+                    <span className="text-xs tabular-nums text-default-500">{items.length}</span>
+                  </h2>
+                  {items.length === 0 && <div className="border-t border-dashed border-default-200" />}
+                  {items.map((app) => {
+                    const current = app.id === selected.id;
+                    return (
+                      <div
+                        key={app.id}
+                        ref={current ? selectedCard : null}
+                        className={`flex items-center rounded-lg border transition-colors sm:block ${
+                          current
+                            ? 'border-primary bg-primary/5'
+                            : 'border-default-200 bg-content1 hover:border-default-400'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={current}
+                          onClick={() => onSelectApplication(app.id)}
+                          className="block min-w-0 flex-1 rounded-lg p-3 sm:w-full text-left focus-visible:outline-primary"
+                        >
+                          <span className="block truncate text-sm font-semibold">{app.organization}</span>
+                          <span className="mt-1 line-clamp-2 sm:h-10 break-words text-sm leading-5 text-default-600">
+                            {app.targetTitle}
+                          </span>
+                          {app.latestMatchScore !== null && (
+                            <span className="mt-2 flex flex-wrap items-baseline gap-x-2 text-xs">
+                              <span className="font-medium tabular-nums text-primary">{app.latestMatchScore}% 匹配</span>
+                              {app.latestMatchAiMode && (
+                                <span className="text-default-500">{formatAiModeLabel(app.latestMatchAiMode)}</span>
+                              )}
+                            </span>
+                          )}
+                        </button>
+                        <div className="flex items-center gap-1.5 sm:border-t border-default-200/70 px-2 py-1 text-xs text-default-500">
+                          <Select
+                            aria-label={`调整 ${app.targetTitle} 阶段`}
+                            size="sm"
+                            variant="flat"
+                            classNames={{
+                              base: 'mr-auto w-[4.5rem] shrink-0',
+                              trigger: '!bg-transparent px-1 shadow-none',
+                              selectorIcon: 'right-1'
+                            }}
+                            popoverProps={{ style: { minWidth: 128 } }}
+                            renderValue={() => '移至'}
+                            isLoading={movingId === app.id}
+                            isDisabled={movingId === app.id}
+                            disallowEmptySelection
+                            selectedKeys={[app.stage]}
+                            onChange={(event) => {
+                              const next = ALL_STAGES.find((stage) => stage === event.target.value);
+                              if (next && next !== app.stage) {
+                                void handleStageChange(app, next);
+                              }
+                            }}
+                          >
+                            {ALL_STAGES.map((option) => (
+                              <SelectItem key={option}>{STAGE_PRESENTATION[option].label}</SelectItem>
+                            ))}
+                          </Select>
+                          {app.prepPackCount > 0 && (
+                            <span className="hidden items-center gap-1 sm:flex" title="练习题组">
+                              <BookOpen size={13} />{app.prepPackCount}
+                            </span>
+                          )}
+                          {app.noteCount > 0 && (
+                            <span className="hidden items-center gap-1 sm:flex" title="面试复盘">
+                              <NotebookPen size={13} />{app.noteCount}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              );
+            })}
+          </div>
+
+          <ApplicationDetails
+            key={selected.id}
+            application={selected}
+            refreshToken={refreshToken}
+            draft={drafts[selected.id] ?? EMPTY_DRAFT}
+            onDraftChange={(draft) => setDrafts((prev) => ({ ...prev, [selected.id]: draft }))}
+            onDataChanged={onDataChanged}
+            onOpenInMatch={() => onOpenInMatch(selected.id)}
+            onDelete={() => void handleDeleteApplication(selected)}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+interface ApplicationDetailsProps {
+  readonly application: ApplicationSummaryResponse;
+  readonly refreshToken: number;
+  readonly draft: NoteDraft;
+  readonly onDraftChange: (draft: NoteDraft) => void;
+  readonly onDataChanged: () => void;
+  readonly onOpenInMatch: () => void;
+  readonly onDelete: () => void;
+}
+
+function ApplicationDetails({
+  application,
+  refreshToken,
+  draft,
+  onDraftChange,
+  onDataChanged,
+  onOpenInMatch,
+  onDelete
+}: ApplicationDetailsProps) {
+  const [detail, setDetail] = useState<ApplicationDetailResponse | null>(null);
+  const [detailError, setDetailError] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getApplicationDetail(application.id).then(
+      (data) => {
+        if (active) {
+          setDetail(data);
+          setDetailError(false);
+        }
+      },
+      () => {
+        if (active) {
+          setDetailError(true);
+        }
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [application.id, refreshToken]);
+
+  const handleAddNote = async () => {
+    const selfRating = draft.selfRating ? Number(draft.selfRating) : null;
+    const validationError = validateInterviewNoteInput({ ...draft, selfRating });
     if (validationError) {
       setNoteError(validationError);
       return;
@@ -201,18 +329,13 @@ export function PipelinePrepPage({
     setSavingNote(true);
     setNoteError(null);
     try {
-      await createInterviewNote(detail.id, {
-        roundName: roundName.trim(),
-        notes: notesText.trim(),
-        weakTopics: parseTagList(weakTopicsText, 15, 60),
-        selfRating: parsedRating
+      await createInterviewNote(application.id, {
+        roundName: draft.roundName.trim(),
+        notes: draft.notes.trim(),
+        weakTopics: parseTagList(draft.weakTopics, 15, 60),
+        selfRating
       });
-      setRoundName('');
-      setNotesText('');
-      setWeakTopicsText('');
-      setSelfRating('');
-      await loadBoard();
-      await loadDetail(detail.id);
+      onDraftChange(EMPTY_DRAFT);
       onDataChanged();
     } catch (err) {
       setNoteError(err instanceof Error ? err.message : '保存复盘失败。');
@@ -221,406 +344,165 @@ export function PipelinePrepPage({
     }
   };
 
-  const handleDeleteApplication = async (id: number) => {
-    try {
-      await deleteApplication(id);
-      onSelectApplication(null);
-      setDetail(null);
-      await loadBoard();
-      onDataChanged();
-    } catch (err) {
-      setDetailError(err instanceof Error ? err.message : '删除投递记录失败。');
-    }
-  };
-
   return (
-    <div className="space-y-6">
-      {conflict.kind === 'conflict' && (
-        <AlertBanner
-          tone="warning"
-          title="进度冲突（HTTP 409）"
-          message={conflict.message}
-          actionLabel="刷新最新状态"
-          onAction={() => {
-            setConflict({ kind: 'idle' });
-            void loadBoard();
-            if (selectedApplicationId !== null) {
-              void loadDetail(selectedApplicationId);
-            }
-          }}
-        />
-      )}
-
-      {boardError && (
-        <AlertBanner tone="error" message={boardError} onDismiss={() => setBoardError(null)} />
-      )}
-
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold text-foreground">投递看板</h2>
-        <span className="text-tiny text-default-500">进入笔试、一面或二面时自动推送专属面试题</span>
-      </div>
-
-      {loadingBoard ? (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardBody className="flex flex-row items-center justify-center gap-3 py-12">
-            <Spinner size="sm" />
-            <span className="text-small text-default-500">正在加载看板...</span>
-          </CardBody>
-        </Card>
-      ) : offlineMode ? (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardBody className="items-center gap-2 py-12 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-default-100 text-default-500">
-              <Kanban className="h-5 w-5" />
-            </div>
-            <p className="text-medium font-semibold text-foreground">后端服务尚未连接</p>
-            <p className="max-w-md text-small text-default-500">
-              启动 8080 端口后端后，即可管理各阶段进度并自动生成面试题包。
-            </p>
-            <Button
-              size="sm"
-              color="primary"
-              variant="flat"
-              className="mt-2"
-              onPress={() => void loadBoard()}
-            >
-              重新连接
-            </Button>
-          </CardBody>
-        </Card>
-      ) : (
-        <div className="grid gap-3 overflow-x-auto pb-2 md:grid-cols-2 xl:grid-cols-7">
-          {ALL_STAGES.map((stage) => {
-            const stageApps = applications.filter((app) => app.stage === stage);
-            const meta = STAGE_PRESENTATION[stage];
-            return (
-              <div
-                key={stage}
-                className="flex min-w-[165px] flex-col rounded-2xl bg-default-100/80 p-2.5"
-              >
-                <div className="mb-2.5 flex items-center justify-between px-1">
-                  <Chip size="sm" variant="flat" color={meta.chipColor}>
-                    {meta.shortLabel}
-                  </Chip>
-                  <span className="text-tiny font-medium text-default-500">{stageApps.length}</span>
-                </div>
-
-                <div className="space-y-2">
-                  {stageApps.length === 0 ? (
-                    <p className="py-6 text-center text-tiny text-default-400">暂无</p>
-                  ) : (
-                    stageApps.map((app) => {
-                      const isSelected = app.id === selectedApplicationId;
-                      return (
-                        <Card
-                          key={app.id}
-                          shadow="sm"
-                          className={`border ${
-                            isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-default-200/70'
-                          }`}
-                        >
-                          <CardBody className="gap-2 p-2.5">
-                            <button
-                              type="button"
-                              onClick={() => onSelectApplication(app.id)}
-                              className="w-full text-left"
-                            >
-                              <p className="text-small font-semibold text-foreground">
-                                {app.targetTitle}
-                              </p>
-                              <p className="text-tiny text-default-500">{app.organization}</p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-default-500">
-                                <Chip size="sm" variant="flat" className="h-5 px-1 text-[11px]">
-                                  {app.latestMatchScore === null ? '--' : `${app.latestMatchScore}%`}
-                                </Chip>
-                                <span>题 {app.prepPackCount}</span>
-                                <span>记 {app.noteCount}</span>
-                              </div>
-                            </button>
-
-                            <Select
-                              aria-label={`调整 ${app.targetTitle} 阶段`}
-                              size="sm"
-                              variant="bordered"
-                              isDisabled={movingId === app.id}
-                              selectedKeys={[app.stage]}
-                              onSelectionChange={(keys) => {
-                                if (keys === 'all') {
-                                  return;
-                                }
-                                const first = Array.from(keys)[0];
-                                const next = ALL_STAGES.find((s) => s === String(first));
-                                if (next && next !== app.stage) {
-                                  void handleStageChange(app, next);
-                                }
-                              }}
-                            >
-                              {ALL_STAGES.map((optionStage) => (
-                                <SelectItem key={optionStage}>
-                                  {STAGE_PRESENTATION[optionStage].label}
-                                </SelectItem>
-                              ))}
-                            </Select>
-                          </CardBody>
-                        </Card>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            );
-          })}
+    <section className="min-w-0 rounded-xl border border-default-200 bg-content1 [overflow-wrap:anywhere]">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-default-200 p-4 sm:px-6 sm:py-5">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold">{application.targetTitle}</h2>
+          <p className="mt-1 text-sm text-default-500">
+            {application.organization} · {APPLICATION_TYPE_LABELS[application.applicationType]} · {STAGE_PRESENTATION[application.stage].label}
+          </p>
         </div>
-      )}
-
-      {detailError && <AlertBanner tone="error" message={detailError} />}
-
-      {loadingDetail ? (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardBody className="flex flex-row items-center justify-center gap-3 py-10">
-            <Spinner size="sm" />
-            <span className="text-small text-default-500">正在加载岗位详情...</span>
-          </CardBody>
-        </Card>
-      ) : detail ? (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <Card shadow="sm" className="border border-default-200/80 lg:col-span-7">
-            <CardHeader className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-lg font-semibold text-foreground">{detail.targetTitle}</h3>
-                  <Chip
-                    size="sm"
-                    variant="flat"
-                    color={STAGE_PRESENTATION[detail.stage].chipColor}
-                  >
-                    {STAGE_PRESENTATION[detail.stage].label}
-                  </Chip>
-                </div>
-                <p className="mt-1 text-small text-default-500">
-                  {detail.organization} · {APPLICATION_TYPE_LABELS[detail.applicationType]}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="flat" onPress={() => onOpenInMatch(detail.id)}>
-                  查看定制简历
-                </Button>
-                <Button
-                  size="sm"
-                  color="danger"
-                  variant="flat"
-                  startContent={<Trash2 className="h-3.5 w-3.5" />}
-                  onPress={() => void handleDeleteApplication(detail.id)}
-                >
-                  删除
-                </Button>
-              </div>
-            </CardHeader>
-
-            <Divider />
-
-            <CardBody className="space-y-4 p-5">
-              {detail.stage === 'REJECTED' && (
-                <AlertBanner
-                  tone="info"
-                  message="已归档复盘，可在右侧记下薄弱知识点供后续复习。"
-                />
-              )}
-
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <h4 className="text-medium font-semibold text-foreground">
-                  专属面试题包（{detail.prepPacks.length}）
-                </h4>
-              </div>
-
-              {detail.prepPacks.length === 0 ? (
-                <p className="rounded-xl bg-default-100/70 p-4 text-small text-default-500">
-                  暂未生成面试题。将该岗位移至「笔试」「一面」或「二面」后会自动生成。
-                </p>
-              ) : (
-                <div className="space-y-4">
-                  {detail.prepPacks.map((pack) => (
-                    <div key={pack.id} className="space-y-2.5 rounded-2xl bg-default-50 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Chip
-                            size="sm"
-                            variant="flat"
-                            color={STAGE_PRESENTATION[pack.triggerStage].chipColor}
-                          >
-                            {STAGE_PRESENTATION[pack.triggerStage].label}
-                          </Chip>
-                          <AiModeBadge mode={pack.aiMode} />
-                        </div>
-                        <span className="text-tiny text-default-400">
-                          {formatTimestamp(pack.generatedAt)}
-                        </span>
-                      </div>
-
-                      <Accordion variant="splitted" selectionMode="multiple">
-                        {pack.questions.map((item, idx) => (
-                          <AccordionItem
-                            key={`${pack.id}-${idx}`}
-                            aria-label={item.question}
-                            title={
-                              <span className="text-small font-medium text-foreground">
-                                {idx + 1}. {item.question}
-                              </span>
-                            }
-                            subtitle={
-                              <Chip size="sm" variant="flat" color="primary" className="mt-1">
-                                {item.focusTopic}
-                              </Chip>
-                            }
-                          >
-                            <div className="space-y-2 pb-2 text-small text-default-600">
-                              <p>
-                                <span className="font-semibold text-foreground">考察点：</span>
-                                {item.rationale}
-                              </p>
-                              <p>
-                                <span className="font-semibold text-foreground">作答思路：</span>
-                                {item.suggestedApproach}
-                              </p>
-                            </div>
-                          </AccordionItem>
-                        ))}
-                      </Accordion>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardBody>
-          </Card>
-
-          <div className="space-y-6 lg:col-span-5">
-            <Card shadow="sm" className="border border-default-200/80">
-              <CardHeader className="gap-2 px-5 pt-5">
-                <Clock className="h-4 w-4 text-default-500" />
-                <h4 className="text-medium font-semibold text-foreground">进度记录</h4>
-              </CardHeader>
-              <CardBody className="space-y-2 px-5 pb-5 pt-1">
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="bordered" endContent={<ArrowUpRight size={15} />} onPress={onOpenInMatch}>
+            查看定制简历
+          </Button>
+          <Button
+            isIconOnly
+            aria-label="删除投递记录"
+            size="sm"
+            variant="light"
+            className="text-default-500 hover:text-danger"
+            onPress={onDelete}
+          >
+            <Trash2 size={16} />
+          </Button>
+        </div>
+      </header>
+      {detailError ? (
+        <EmptyState title="暂时无法加载岗位详情" action="重试" onAction={onDataChanged} />
+      ) : !detail ? (
+        <div className="flex justify-center py-10">
+          <Spinner size="sm" aria-label="正在加载岗位详情" />
+        </div>
+      ) : (
+        <div className="grid divide-y divide-default-200 lg:grid-cols-[1.35fr_1fr] lg:divide-x lg:divide-y-0">
+          <div className="min-w-0 space-y-6 p-4 sm:p-6">
+            <div>
+              <h3 className="text-base font-semibold">进度记录</h3>
+              <ol className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
                 {detail.stageHistory.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="flex items-center justify-between rounded-xl bg-default-100/70 px-3 py-2 text-small"
-                  >
-                    <span className="font-medium text-foreground">
-                      {entry.fromStage ? `${STAGE_PRESENTATION[entry.fromStage].label} → ` : '创建：'}
-                      {STAGE_PRESENTATION[entry.toStage].label}
-                    </span>
-                    <span className="text-tiny text-default-400">
+                  <li key={entry.id} className="border-l-2 border-primary/40 pl-2">
+                    <p className="text-sm font-medium">{STAGE_PRESENTATION[entry.toStage].label}</p>
+                    <time className="text-xs text-default-500" dateTime={entry.changedAt}>
                       {formatTimestamp(entry.changedAt)}
-                    </span>
-                  </div>
+                    </time>
+                  </li>
                 ))}
-              </CardBody>
-            </Card>
+              </ol>
+            </div>
 
-            <Card shadow="sm" className="border border-default-200/80">
-              <CardHeader className="gap-2 px-5 pt-5">
-                <MessageSquarePlus className="h-4 w-4 text-default-500" />
-                <h4 className="text-medium font-semibold text-foreground">
-                  面试复盘（{detail.notes.length}）
-                </h4>
-              </CardHeader>
-              <CardBody className="space-y-4 px-5 pb-5 pt-1">
-                {noteError && <AlertBanner tone="error" message={noteError} />}
-
-                <div className="space-y-3">
-                  <div className="grid gap-2.5 sm:grid-cols-3">
-                    <Input
-                      size="sm"
-                      variant="bordered"
-                      placeholder="轮次（如：技术一面）"
-                      className="sm:col-span-2"
-                      value={roundName}
-                      onValueChange={setRoundName}
-                    />
-                    <Select
-                      aria-label="面试自评"
-                      size="sm"
-                      variant="bordered"
-                      placeholder="自评"
-                      selectedKeys={selfRating ? [selfRating] : []}
-                      onSelectionChange={(keys) => {
-                        if (keys === 'all') {
-                          return;
-                        }
-                        const first = Array.from(keys)[0];
-                        setSelfRating(first !== undefined ? String(first) : '');
-                      }}
-                    >
-                      {RATING_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.key}>{opt.label}</SelectItem>
-                      ))}
-                    </Select>
-                  </div>
-                  <Textarea
-                    size="sm"
-                    variant="bordered"
-                    minRows={3}
-                    placeholder="记录面试官追问、卡壳点与后续补强计划..."
-                    value={notesText}
-                    onValueChange={setNotesText}
-                  />
-                  <Input
-                    size="sm"
-                    variant="bordered"
-                    placeholder="薄弱知识点（逗号分隔，如：JVM GC，Redis 集群）"
-                    value={weakTopicsText}
-                    onValueChange={setWeakTopicsText}
-                  />
-                  <Button
-                    size="sm"
-                    color="primary"
-                    isLoading={savingNote}
-                    onPress={() => void handleAddNote()}
-                  >
-                    保存复盘
-                  </Button>
-                </div>
-
-                <Divider />
-
-                {detail.notes.length === 0 ? (
-                  <p className="text-tiny text-default-400">暂无面试复盘记录。</p>
-                ) : (
-                  <div className="space-y-3">
-                    {detail.notes.map((note) => (
-                      <div
-                        key={note.id}
-                        className="rounded-xl border border-default-200 p-3 text-small"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">{note.roundName}</span>
-                          <span className="text-tiny text-default-400">
-                            {note.selfRating !== null ? `自评 ${note.selfRating}/5 · ` : ''}
-                            {formatTimestamp(note.createdAt)}
-                          </span>
-                        </div>
-                        <p className="mt-1.5 whitespace-pre-wrap text-small text-default-700">
-                          {note.notes}
-                        </p>
-                        {note.weakTopics.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            {note.weakTopics.map((topic) => (
-                              <Chip key={topic} size="sm" variant="flat" color="warning">
-                                {topic}
-                              </Chip>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+            {detail.prepPacks.length === 0 ? (
+              <div className="space-y-3">
+                <h3 className="text-base font-semibold">岗位描述</h3>
+                <p className="max-h-56 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-default-600">
+                  {detail.description}
+                </p>
+                {(detail.stage === 'SAVED' || detail.stage === 'APPLIED') && (
+                  <p className="text-xs text-default-500">进入笔试或面试阶段后自动生成练习题。</p>
                 )}
-              </CardBody>
-            </Card>
+              </div>
+            ) : (
+              detail.prepPacks.map((pack) => (
+                <div key={pack.id}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-semibold">
+                      {STAGE_PRESENTATION[pack.triggerStage].label}练习题
+                    </h3>
+                    <AiModeBadge mode={pack.aiMode} />
+                    <time className="ml-auto text-xs text-default-500" dateTime={pack.generatedAt}>
+                      {formatTimestamp(pack.generatedAt)}
+                    </time>
+                  </div>
+                  <Accordion className="px-0" selectionMode="multiple">
+                    {pack.questions.map((question, index) => (
+                      <AccordionItem
+                        key={index}
+                        aria-label={question.question}
+                        title={`${index + 1}. ${question.question}`}
+                        subtitle={question.focusTopic}
+                        classNames={{ title: 'text-sm font-medium', subtitle: 'mt-1 text-xs text-default-500' }}
+                      >
+                        <div className="space-y-2 pb-2 text-sm leading-6 text-default-600">
+                          <p><strong className="mr-2 text-foreground">考察点</strong>{question.rationale}</p>
+                          <p><strong className="mr-2 text-foreground">作答思路</strong>{question.suggestedApproach}</p>
+                        </div>
+                      </AccordionItem>
+                    ))}
+                  </Accordion>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="min-w-0 p-4 sm:p-6">
+            <h3 className="text-base font-semibold">面试复盘</h3>
+            <form
+              className="mt-4 space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleAddNote();
+              }}
+            >
+              <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
+                <Input
+                  isRequired
+                  aria-label="面试轮次"
+                  variant="bordered"
+                  placeholder="面试轮次"
+                  value={draft.roundName}
+                  onValueChange={(roundName) => onDraftChange({ ...draft, roundName })}
+                />
+                <Select
+                  aria-label="面试自评"
+                  variant="bordered"
+                  placeholder="自评"
+                  selectedKeys={draft.selfRating ? [draft.selfRating] : []}
+                  onChange={(event) => onDraftChange({ ...draft, selfRating: event.target.value })}
+                >
+                  {['5', '4', '3', '2', '1'].map((value) => (
+                    <SelectItem key={value}>{`${value} 分`}</SelectItem>
+                  ))}
+                </Select>
+              </div>
+              <Textarea
+                isRequired
+                aria-label="复盘内容"
+                variant="bordered"
+                minRows={4}
+                placeholder="遇到哪些问题？下次准备怎么答？"
+                value={draft.notes}
+                onValueChange={(notes) => onDraftChange({ ...draft, notes })}
+              />
+              <Input
+                aria-label="薄弱知识点"
+                variant="bordered"
+                placeholder="薄弱知识点，用逗号分隔"
+                value={draft.weakTopics}
+                onValueChange={(weakTopics) => onDraftChange({ ...draft, weakTopics })}
+              />
+              {noteError && <AlertBanner tone="error" message={noteError} />}
+              <Button size="sm" type="submit" color="primary" isLoading={savingNote}>
+                保存复盘
+              </Button>
+            </form>
+            {detail.notes.map((note) => (
+              <article key={note.id} className="mt-5 space-y-2 border-t border-default-200 pt-4 text-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="font-medium">{note.roundName}</h4>
+                  <span className="text-xs text-default-500">
+                    {note.selfRating !== null && `自评 ${note.selfRating}/5 · `}
+                    {formatTimestamp(note.createdAt)}
+                  </span>
+                </div>
+                <p className="whitespace-pre-wrap leading-6">{note.notes}</p>
+                {note.weakTopics.length > 0 && (
+                  <p className="text-xs text-default-500">薄弱知识点　{note.weakTopics.join('、')}</p>
+                )}
+              </article>
+            ))}
           </div>
         </div>
-      ) : null}
-    </div>
+      )}
+    </section>
   );
 }

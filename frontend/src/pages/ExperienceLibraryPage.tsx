@@ -1,12 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Chip,
-  Divider,
   Drawer,
   DrawerBody,
   DrawerContent,
@@ -16,31 +10,28 @@ import {
   Select,
   SelectItem,
   Spinner,
-  Tab,
-  Tabs,
   Textarea
 } from '@heroui/react';
-import { Layers, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import {
   ApiClientError,
   createExperience,
   deleteExperience,
-  listExperiences,
   updateExperience
 } from '../api/client';
 import type { ExperienceCardResponse, ExperienceCategory } from '../api/types';
+import { EmptyState } from '../components/EmptyState';
 import { AlertBanner } from '../components/AlertBanner';
 import {
   ALL_EXPERIENCE_CATEGORIES,
   CATEGORY_LABELS,
-  formatTimestamp,
   parseLineList,
   parseTagList,
   validateExperienceInput
 } from '../lib/validation';
 
 interface ExperienceLibraryPageProps {
-  readonly refreshToken: number;
+  readonly experiences: readonly ExperienceCardResponse[] | null | undefined;
   readonly onOpenResumeImport: () => void;
   readonly onDataChanged: () => void;
 }
@@ -66,13 +57,10 @@ const EMPTY_FORM: CardFormState = {
 };
 
 export function ExperienceLibraryPage({
-  refreshToken,
+  experiences,
   onOpenResumeImport,
   onDataChanged
 }: ExperienceLibraryPageProps) {
-  const [cards, setCards] = useState<readonly ExperienceCardResponse[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [offlineMode, setOfflineMode] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [categoryFilter, setCategoryFilter] = useState<ExperienceCategory | 'ALL'>('ALL');
@@ -84,27 +72,11 @@ export function ExperienceLibraryPage({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
 
-  const fetchCards = useCallback(async () => {
-    setLoading(true);
-    setActionError(null);
-    try {
-      const data = await listExperiences({
-        category: categoryFilter,
-        skill: skillFilter
-      });
-      setCards(data);
-      setOfflineMode(false);
-    } catch {
-      setCards([]);
-      setOfflineMode(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [categoryFilter, skillFilter]);
-
-  useEffect(() => {
-    void fetchCards();
-  }, [fetchCards, refreshToken]);
+  const skill = skillFilter.trim().toLowerCase();
+  const cards = experiences?.filter((item) =>
+    (categoryFilter === 'ALL' || item.category === categoryFilter) &&
+    (!skill || item.skills.some((tag) => tag.toLowerCase().includes(skill)))
+  );
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -156,7 +128,6 @@ export function ExperienceLibraryPage({
       setModalOpen(false);
       setEditingId(null);
       setForm(EMPTY_FORM);
-      await fetchCards();
       onDataChanged();
     } catch (err) {
       if (err instanceof ApiClientError && err.apiError && err.apiError.details.length > 0) {
@@ -169,10 +140,10 @@ export function ExperienceLibraryPage({
     }
   };
 
-  const handleDeleteCard = async (id: number) => {
+  const handleDeleteCard = async (card: ExperienceCardResponse) => {
+    if (!window.confirm(`确认删除经历「${card.title}」？`)) return;
     try {
-      await deleteExperience(id);
-      await fetchCards();
+      await deleteExperience(card.id);
       onDataChanged();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : '删除经历卡片失败。');
@@ -181,164 +152,97 @@ export function ExperienceLibraryPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-foreground">经历库</h2>
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="flat"
-            startContent={<Upload className="h-3.5 w-3.5" />}
-            onPress={onOpenResumeImport}
-          >
-            导入简历
-          </Button>
-          <Button
-            size="sm"
-            color="primary"
-            startContent={<Plus className="h-3.5 w-3.5" />}
-            onPress={openCreateForm}
-          >
-            新建卡片
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
-          aria-label="按经历类别筛选"
-          size="sm"
-          variant="bordered"
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="page-title">经历库</h1>
+        <Button
           color="primary"
-          selectedKey={categoryFilter}
-          onSelectionChange={(key) => {
-            const raw = String(key);
-            if (raw === 'ALL') {
-              setCategoryFilter('ALL');
-              return;
-            }
-            const next = ALL_EXPERIENCE_CATEGORIES.find((cat) => cat === raw);
-            if (next) {
-              setCategoryFilter(next);
-            }
-          }}
+          className="h-9 gap-1.5 px-3.5 sm:h-10"
+          startContent={<Plus size={17} />}
+          onPress={openCreateForm}
         >
-          <Tab key="ALL" title="全部" />
+          添加经历
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex max-w-full gap-0.5 overflow-x-auto" role="group" aria-label="按经历类别筛选">
+          <button className="filter-option" aria-pressed={categoryFilter === 'ALL'} onClick={() => setCategoryFilter('ALL')}>
+            全部
+          </button>
           {ALL_EXPERIENCE_CATEGORIES.map((category) => (
-            <Tab key={category} title={CATEGORY_LABELS[category]} />
+            <button key={category} className="filter-option" aria-pressed={categoryFilter === category}
+              onClick={() => setCategoryFilter(category)}>
+              {CATEGORY_LABELS[category]}
+            </button>
           ))}
-        </Tabs>
-
+        </div>
         <Input
+          aria-label="按技能筛选"
           size="sm"
           variant="bordered"
           isClearable
-          className="w-48"
+          className="w-full sm:w-60"
+          classNames={{ inputWrapper: 'h-9 px-3 border-default-200', input: 'text-sm' }}
           placeholder="按技能筛选"
-          startContent={<Search className="h-3.5 w-3.5 text-default-400" />}
+          startContent={<Search size={16} className="mr-1 shrink-0 text-default-500" />}
           value={skillFilter}
           onValueChange={setSkillFilter}
         />
       </div>
-
       {actionError && (
         <AlertBanner tone="error" message={actionError} onDismiss={() => setActionError(null)} />
       )}
-
-      {loading ? (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardBody className="flex flex-row items-center justify-center gap-3 py-12">
-            <Spinner size="sm" />
-            <span className="text-small text-default-500">正在加载经历卡片...</span>
-          </CardBody>
-        </Card>
+      {experiences === null ? (
+        <EmptyState title="暂时无法加载经历" action="重新连接" onAction={onDataChanged} />
+      ) : !cards ? (
+        <div className="flex justify-center py-12"><Spinner aria-label="加载经历" /></div>
       ) : cards.length === 0 ? (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardBody className="items-center gap-2 py-12 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-default-100 text-default-500">
-              <Layers className="h-5 w-5" />
-            </div>
-            <p className="text-medium font-semibold text-foreground">
-              {offlineMode ? '后端服务尚未连接' : '还没有经历卡片'}
-            </p>
-            <p className="max-w-md text-small text-default-500">
-              {offlineMode
-                ? '启动 8080 端口后端后，即可管理你的项目、实习、课程与科研经历。'
-                : '点击右上角「导入简历」自动拆解，或手动「新建卡片」。'}
-            </p>
-            {offlineMode && (
-              <Button
-                size="sm"
-                color="primary"
-                variant="flat"
-                className="mt-2"
-                onPress={() => void fetchCards()}
-              >
-                重新连接
-              </Button>
-            )}
-          </CardBody>
-        </Card>
+        skill || categoryFilter !== 'ALL' ? (
+          <EmptyState title="没有符合条件的经历" action="清除筛选" onAction={() => {
+            setCategoryFilter('ALL');
+            setSkillFilter('');
+          }} />
+        ) : (
+          <EmptyState title="从简历中提取第一段经历" action="导入简历" onAction={onOpenResumeImport} />
+        )
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           {cards.map((card) => (
-            <Card key={card.id} shadow="sm" className="border border-default-200/80">
-              <CardHeader className="flex items-start justify-between gap-3 pb-1">
-                <div className="min-w-0 space-y-1">
-                  <Chip size="sm" variant="flat" color="primary">
-                    {CATEGORY_LABELS[card.category]}
-                  </Chip>
-                  <h3 className="text-medium font-semibold text-foreground">{card.title}</h3>
-                  <p className="text-tiny text-default-500">
-                    {[card.organization, card.timeframe].filter(Boolean).join(' · ') || '个人记录'}
-                  </p>
+            <article key={card.id} className="flex min-w-0 flex-col rounded-large border border-default-200 bg-white p-5 sm:p-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
+                  <span className="font-semibold text-primary">{CATEGORY_LABELS[card.category]}</span>
+                  <span className="text-default-500">{[card.organization, card.timeframe].filter(Boolean).join(' · ')}</span>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="light"
-                    aria-label={`编辑 ${card.title}`}
-                    onPress={() => openEditForm(card)}
-                  >
-                    <Pencil className="h-4 w-4 text-default-500" />
+                <div className="-mr-1.5 flex shrink-0 text-default-500">
+                  <Button isIconOnly size="sm" variant="light" aria-label={`编辑 ${card.title}`}
+                    className="text-inherit hover:text-primary" onPress={() => openEditForm(card)}>
+                    <Pencil size={15} />
                   </Button>
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="light"
-                    color="danger"
-                    aria-label={`删除 ${card.title}`}
-                    onPress={() => void handleDeleteCard(card.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
+                  <Button isIconOnly size="sm" variant="light" aria-label={`删除 ${card.title}`}
+                    className="text-inherit hover:text-danger" onPress={() => void handleDeleteCard(card)}>
+                    <Trash2 size={15} />
                   </Button>
                 </div>
-              </CardHeader>
-
-              <CardBody className="space-y-3 py-2">
-                <p className="text-small leading-relaxed text-default-700">{card.summary}</p>
-                {card.highlights.length > 0 && (
-                  <ul className="list-disc space-y-1 pl-4 text-tiny text-default-600">
-                    {card.highlights.map((bullet, idx) => (
-                      <li key={`${card.id}-hl-${idx}`}>{bullet}</li>
-                    ))}
-                  </ul>
-                )}
-              </CardBody>
-
-              <Divider />
-
-              <CardFooter className="flex flex-col items-start gap-2 pt-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {card.skills.map((skill) => (
-                    <Chip key={skill} size="sm" variant="flat">
-                      {skill}
-                    </Chip>
+              </div>
+              <h2 className="text-lg font-semibold">{card.title}</h2>
+              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-default-700">{card.summary}</p>
+              {card.highlights.length > 0 && (
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-default-600 marker:text-default-400">
+                  {card.highlights.map((bullet, idx) => <li key={idx}>{bullet}</li>)}
+                </ul>
+              )}
+              {card.skills.length > 0 && (
+                <div className="mt-auto flex flex-wrap gap-1.5 pt-5">
+                  {card.skills.map((tag) => (
+                    <button key={tag} className="rounded-md bg-default-100 px-2.5 py-1 text-[13px] text-default-600 hover:bg-primary-100 hover:text-primary"
+                      aria-pressed={skill === tag.toLowerCase()}
+                      onClick={() => setSkillFilter(skill === tag.toLowerCase() ? '' : tag)}>
+                      {tag}
+                    </button>
                   ))}
                 </div>
-                <p className="text-tiny text-default-400">更新于 {formatTimestamp(card.updatedAt)}</p>
-              </CardFooter>
-            </Card>
+              )}
+            </article>
           ))}
         </div>
       )}
@@ -357,14 +261,9 @@ export function ExperienceLibraryPage({
           {(closeModal) => (
             <>
               <DrawerHeader className="flex flex-col gap-1 border-b border-default-200">
-                <span>{editingId === null ? '新建经历卡片' : `编辑经历卡片 #${editingId}`}</span>
-                <span className="text-tiny font-normal text-default-500">
-                  录入一次后，即可反复用于岗位匹配与定制简历生成
-                </span>
+                {editingId === null ? '添加经历' : '编辑经历'}
               </DrawerHeader>
               <DrawerBody className="gap-4 py-5">
-                {formError && <AlertBanner tone="error" message={formError} />}
-
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Select
                     label="类别"
@@ -449,12 +348,13 @@ export function ExperienceLibraryPage({
                   onValueChange={(value) => setForm({ ...form, skillsText: value })}
                 />
               </DrawerBody>
-              <DrawerFooter className="border-t border-default-200">
+              <DrawerFooter className="flex-wrap border-t border-default-200">
+                {formError && <AlertBanner tone="error" message={formError} />}
                 <Button variant="flat" onPress={closeModal}>
                   取消
                 </Button>
                 <Button color="primary" isLoading={saving} onPress={() => void handleSaveCard()}>
-                  {editingId === null ? '创建卡片' : '保存修改'}
+                  {editingId === null ? '保存经历' : '保存修改'}
                 </Button>
               </DrawerFooter>
             </>

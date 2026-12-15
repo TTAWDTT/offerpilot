@@ -1,51 +1,33 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Chip,
-  Link,
-  Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableColumn,
-  TableHeader,
-  TableRow
-} from '@heroui/react';
-import { BarChart3, RefreshCw } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis
-} from 'recharts';
-import {
-  getAnalyticsFunnel,
-  getObservabilitySummary,
-  listAsyncJobs
-} from '../api/client';
+import { useEffect, useState } from 'react';
+import { Button, Card, CardBody, Link, Spinner } from '@heroui/react';
+import { ChevronDown, RefreshCw } from 'lucide-react';
+import { getAnalyticsFunnel, getObservabilitySummary, listAsyncJobs } from '../api/client';
 import type {
   AnalyticsFunnelResponse,
   AsyncJobResponse,
   ObservabilitySummaryResponse
 } from '../api/types';
 import { AiModeBadge } from '../components/AiModeBadge';
+import { EmptyState } from '../components/EmptyState';
 import { STAGE_PRESENTATION, formatTimestamp } from '../lib/validation';
 
 interface AnalyticsObservabilityPageProps {
   readonly refreshToken: number;
+  readonly onDataChanged: () => void;
+  readonly onBrowseJobs: () => void;
+}
+
+interface AnalyticsSnapshot {
+  readonly funnel: AnalyticsFunnelResponse | null;
+  readonly observability: ObservabilitySummaryResponse | null;
+  readonly jobs: readonly AsyncJobResponse[] | null;
 }
 
 const JOB_TYPE_LABELS: Readonly<Record<AsyncJobResponse['jobType'], string>> = {
   RESUME_PARSE: '简历拆解',
   JD_MATCH: '岗位匹配',
   INTERVIEW_PREP: '面试题生成',
-  JOB_FEED_SYNC: '岗位池同步'
+  JOB_FEED_SYNC: '岗位同步'
 };
 
 const JOB_STATUS_LABELS: Readonly<Record<AsyncJobResponse['status'], string>> = {
@@ -55,320 +37,241 @@ const JOB_STATUS_LABELS: Readonly<Record<AsyncJobResponse['status'], string>> = 
   FAILED: '失败'
 };
 
-export function AnalyticsObservabilityPage({ refreshToken }: AnalyticsObservabilityPageProps) {
-  const [funnel, setFunnel] = useState<AnalyticsFunnelResponse | null>(null);
-  const [observability, setObservability] = useState<ObservabilitySummaryResponse | null>(null);
-  const [jobs, setJobs] = useState<readonly AsyncJobResponse[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [offlineMode, setOfflineMode] = useState<boolean>(false);
+export function AnalyticsObservabilityPage({
+  refreshToken,
+  onDataChanged,
+  onBrowseJobs
+}: AnalyticsObservabilityPageProps) {
+  const [snapshot, setSnapshot] = useState<AnalyticsSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const loadAll = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
     setLoading(true);
-
-    const [funnelRes, obsRes, jobsRes] = await Promise.allSettled([
+    void Promise.allSettled([
       getAnalyticsFunnel(),
       getObservabilitySummary(),
       listAsyncJobs(20)
-    ]);
+    ]).then(([funnel, observability, jobs]) => {
+      if (!active) return;
+      setSnapshot({
+        funnel: funnel.status === 'fulfilled' ? funnel.value : null,
+        observability: observability.status === 'fulfilled' ? observability.value : null,
+        jobs: jobs.status === 'fulfilled' ? jobs.value : null
+      });
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [refreshToken]);
 
-    setFunnel(funnelRes.status === 'fulfilled' ? funnelRes.value : null);
-    setObservability(obsRes.status === 'fulfilled' ? obsRes.value : null);
-    setJobs(jobsRes.status === 'fulfilled' ? jobsRes.value : []);
-    setOfflineMode(
-      funnelRes.status === 'rejected' &&
-        obsRes.status === 'rejected' &&
-        jobsRes.status === 'rejected'
-    );
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll, refreshToken]);
-
-  const funnelChartData = (funnel?.stages ?? []).map((item) => ({
-    stage: STAGE_PRESENTATION[item.stage].shortLabel,
-    reached: item.reachedCount,
-    current: item.currentCount,
-    conversionRate: item.stageConversionRate
-  }));
-
-  const weakTopicData = (funnel?.topWeakTopics ?? []).slice(0, 8).map((item) => ({
-    topic: item.topic,
-    count: item.count
-  }));
+  const funnel = snapshot?.funnel;
+  const offline = !funnel && !snapshot?.observability && !snapshot?.jobs;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-foreground">数据复盘</h2>
-        <Button
-          size="sm"
-          variant="flat"
-          isLoading={loading}
-          startContent={!loading ? <RefreshCw className="h-3.5 w-3.5" /> : undefined}
-          onPress={() => void loadAll()}
-        >
-          刷新
-        </Button>
+    <div className="space-y-6" aria-busy={loading}>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="page-title">数据复盘</h1>
+        {!offline && (
+          <Button
+            size="sm"
+            variant="light"
+            isLoading={loading}
+            startContent={!loading && <RefreshCw size={15} />}
+            onPress={onDataChanged}
+          >
+            刷新
+          </Button>
+        )}
       </div>
 
-      {loading && offlineMode ? (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardBody className="flex flex-row items-center justify-center gap-3 py-12">
-            <Spinner size="sm" />
-            <span className="text-small text-default-500">正在加载指标...</span>
-          </CardBody>
-        </Card>
-      ) : offlineMode ? (
-        <Card shadow="sm" className="border border-default-200/80">
-          <CardBody className="items-center gap-2 py-12 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-default-100 text-default-500">
-              <BarChart3 className="h-5 w-5" />
-            </div>
-            <p className="text-medium font-semibold text-foreground">后端服务尚未连接</p>
-            <p className="max-w-xl text-small text-default-500">
-              启动 8080 端口后端后，即可查看投递转化漏斗、高频薄弱知识点和后台任务记录。
-            </p>
-            <Button
-              size="sm"
-              color="primary"
-              variant="flat"
-              className="mt-2"
-              onPress={() => void loadAll()}
-            >
-              重新连接
-            </Button>
-          </CardBody>
-        </Card>
+      {loading && offline ? (
+        <div className="flex justify-center py-16">
+          <Spinner size="sm" aria-label="正在加载复盘数据" />
+        </div>
+      ) : !funnel ? (
+        <EmptyState title="暂时无法加载复盘数据" action="重新连接" onAction={onDataChanged} />
+      ) : funnel.totalApplications === 0 ? (
+        <EmptyState title="还没有投递记录" action="浏览岗位" onAction={onBrowseJobs} />
       ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card shadow="sm" className="border border-default-200/80">
-              <CardBody className="p-4">
-                <p className="text-tiny text-default-500">总投递数</p>
-                <p className="mt-1 text-2xl font-bold text-foreground">
-                  {funnel ? funnel.totalApplications : '--'}
-                </p>
-              </CardBody>
-            </Card>
-            <Card shadow="sm" className="border border-default-200/80">
-              <CardBody className="p-4">
-                <p className="text-tiny text-default-500">平均匹配度</p>
-                <p className="mt-1 text-2xl font-bold text-success">
-                  {funnel ? `${funnel.averageMatchScore.toFixed(1)}%` : '--'}
-                </p>
-              </CardBody>
-            </Card>
-            <Card shadow="sm" className="border border-default-200/80">
-              <CardBody className="p-4">
-                <p className="text-tiny text-default-500">生成引擎</p>
-                <div className="mt-2">
-                  {observability ? (
-                    <AiModeBadge mode={observability.configuredAiMode} />
-                  ) : (
-                    <span className="text-small text-default-400">--</span>
-                  )}
-                </div>
-              </CardBody>
-            </Card>
-            <Card shadow="sm" className="border border-default-200/80">
-              <CardBody className="p-4">
-                <p className="text-tiny text-default-500">后台任务（完成 / 失败）</p>
-                <p className="mt-1 text-2xl font-bold text-foreground">
-                  {observability ? `${observability.jobsCompleted} / ${observability.jobsFailed}` : '--'}
-                </p>
-              </CardBody>
-            </Card>
-          </div>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <StageBreakdown funnel={funnel} />
+          <ReviewTopics topics={funnel.topWeakTopics} />
+        </div>
+      )}
 
-          <div className="grid gap-6 lg:grid-cols-12">
-            <Card shadow="sm" className="border border-default-200/80 lg:col-span-7">
-              <CardHeader className="px-5 pt-5">
-                <h3 className="text-medium font-semibold text-foreground">投递转化漏斗</h3>
-              </CardHeader>
-              <CardBody className="space-y-4 px-5 pb-5">
-                {funnelChartData.length === 0 || (funnel && funnel.totalApplications === 0) ? (
-                  <p className="py-8 text-center text-small text-default-400">暂无投递记录。</p>
-                ) : (
-                  <div className="h-60 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={funnelChartData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
-                        <XAxis dataKey="stage" tick={{ fontSize: 12, fill: '#71717a' }} />
-                        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#71717a' }} />
-                        <Tooltip />
-                        <Bar dataKey="reached" name="累计到达" fill="#006FEE" radius={[6, 6, 0, 0]} />
-                        <Bar dataKey="current" name="当前停留" fill="#17C964" radius={[6, 6, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-
-                {funnel && funnel.stages.length > 0 && (
-                  <Table removeWrapper aria-label="阶段转化统计">
-                    <TableHeader>
-                      <TableColumn>阶段</TableColumn>
-                      <TableColumn>累计到达</TableColumn>
-                      <TableColumn>当前停留</TableColumn>
-                      <TableColumn>转化率</TableColumn>
-                    </TableHeader>
-                    <TableBody>
-                      {funnel.stages.map((row) => (
-                        <TableRow key={row.stage}>
-                          <TableCell className="font-medium">
-                            {STAGE_PRESENTATION[row.stage].label}
-                          </TableCell>
-                          <TableCell>{row.reachedCount}</TableCell>
-                          <TableCell>{row.currentCount}</TableCell>
-                          <TableCell className="font-mono">{row.stageConversionRate.toFixed(1)}%</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardBody>
-            </Card>
-
-            <div className="space-y-6 lg:col-span-5">
-              <Card shadow="sm" className="border border-default-200/80">
-                <CardHeader className="px-5 pt-5">
-                  <h3 className="text-medium font-semibold text-foreground">高频薄弱知识点</h3>
-                </CardHeader>
-                <CardBody className="px-5 pb-5">
-                  {weakTopicData.length === 0 ? (
-                    <p className="text-small text-default-400">
-                      记录面试复盘后，这里会汇总最常卡壳的知识点。
-                    </p>
-                  ) : (
-                    <div className="h-52 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={weakTopicData} layout="vertical" margin={{ left: 12 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
-                          <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12, fill: '#71717a' }} />
-                          <YAxis
-                            type="category"
-                            dataKey="topic"
-                            width={96}
-                            tick={{ fontSize: 11, fill: '#3f3f46' }}
-                          />
-                          <Tooltip />
-                          <Bar dataKey="count" name="出现次数" fill="#F5A524" radius={[0, 6, 6, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </CardBody>
-              </Card>
-
-              <Card shadow="sm" className="border border-default-200/80">
-                <CardHeader className="px-5 pt-5">
-                  <h3 className="text-medium font-semibold text-foreground">运行环境与接口</h3>
-                </CardHeader>
-                <CardBody className="space-y-3 px-5 pb-5">
-                  {observability ? (
-                    <dl className="grid grid-cols-2 gap-2 text-tiny">
-                      <div className="rounded-xl bg-default-100/80 p-2.5">
-                        <dt className="text-default-500">配置环境</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-foreground">
-                          {observability.activeProfile}
-                        </dd>
-                      </div>
-                      <div className="rounded-xl bg-default-100/80 p-2.5">
-                        <dt className="text-default-500">数据库</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-foreground">
-                          {observability.databaseEngine}
-                        </dd>
-                      </div>
-                      <div className="rounded-xl bg-default-100/80 p-2.5">
-                        <dt className="text-default-500">消息队列</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-foreground">
-                          {observability.jmsMode}
-                        </dd>
-                      </div>
-                      <div className="rounded-xl bg-default-100/80 p-2.5">
-                        <dt className="text-default-500">队列负载</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-foreground">
-                          {observability.jobsQueued} 排队 / {observability.jobsProcessing} 运行
-                        </dd>
-                      </div>
-                    </dl>
-                  ) : (
-                    <p className="text-tiny text-default-400">暂无运行状态。</p>
-                  )}
-
-                  <div className="flex flex-wrap gap-3 pt-1">
-                    {[
-                      { label: 'Swagger', href: '/swagger-ui.html' },
-                      { label: 'OpenAPI', href: '/v3/api-docs' },
-                      { label: '健康检查', href: '/actuator/health' },
-                      { label: 'Prometheus', href: '/actuator/prometheus' }
-                    ].map((item) => (
-                      <Link key={item.href} isExternal showAnchorIcon href={item.href} size="sm">
-                        {item.label}
-                      </Link>
-                    ))}
-                  </div>
-                </CardBody>
-              </Card>
-            </div>
-          </div>
-
-          {jobs.length > 0 && (
-            <Card shadow="sm" className="border border-default-200/80">
-              <CardHeader className="px-5 pt-5">
-                <h3 className="text-medium font-semibold text-foreground">
-                  最近后台任务（{jobs.length}）
-                </h3>
-              </CardHeader>
-              <CardBody className="px-5 pb-5">
-                <Table removeWrapper aria-label="最近后台任务">
-                  <TableHeader>
-                    <TableColumn>任务 ID</TableColumn>
-                    <TableColumn>类型</TableColumn>
-                    <TableColumn>状态</TableColumn>
-                    <TableColumn>重试</TableColumn>
-                    <TableColumn>引擎</TableColumn>
-                    <TableColumn>异常信息</TableColumn>
-                    <TableColumn>更新时间</TableColumn>
-                  </TableHeader>
-                  <TableBody>
-                    {jobs.map((job) => (
-                      <TableRow key={job.jobId}>
-                        <TableCell className="font-mono text-tiny">{job.jobId.slice(0, 8)}</TableCell>
-                        <TableCell className="font-medium">{JOB_TYPE_LABELS[job.jobType]}</TableCell>
-                        <TableCell>
-                          <Chip
-                            size="sm"
-                            variant="flat"
-                            color={
-                              job.status === 'COMPLETED'
-                                ? 'success'
-                                : job.status === 'FAILED'
-                                  ? 'danger'
-                                  : 'warning'
-                            }
-                          >
-                            {JOB_STATUS_LABELS[job.status]}
-                          </Chip>
-                        </TableCell>
-                        <TableCell className="font-mono">{job.attemptCount}</TableCell>
-                        <TableCell>
-                          {job.aiMode ? <AiModeBadge mode={job.aiMode} /> : '--'}
-                        </TableCell>
-                        <TableCell className="text-danger">{job.errorSummary ?? '--'}</TableCell>
-                        <TableCell className="text-tiny text-default-400">
-                          {formatTimestamp(job.updatedAt)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardBody>
-            </Card>
-          )}
-        </>
+      {snapshot && !offline && (
+        <SystemActivity observability={snapshot.observability} jobs={snapshot.jobs} />
       )}
     </div>
+  );
+}
+
+function StageBreakdown({ funnel }: { readonly funnel: AnalyticsFunnelResponse }) {
+  return (
+    <Card shadow="none" className="border border-default-200">
+      <CardBody className="gap-5 p-4 sm:p-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold">投递进展</h2>
+          <p className="text-small tabular-nums text-default-600">
+            跟进 {funnel.totalApplications} 个岗位 · 平均匹配度 {funnel.averageMatchScore.toFixed(1)}%
+          </p>
+        </div>
+
+        {funnel.stages.length === 0 ? (
+          <p className="text-small text-default-500">暂无阶段记录</p>
+        ) : (
+          <table aria-label="阶段转化统计" className="w-full text-right text-small tabular-nums">
+            <thead className="text-tiny text-default-600 [&_th]:pb-3 [&_th]:font-normal">
+              <tr>
+                <th scope="col" className="text-left">阶段</th>
+                <th scope="col" className="hidden min-[375px]:table-cell" aria-label="占跟进岗位总数的比例" />
+                <th scope="col">
+                  <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#a8cfc1]" />
+                  累计到达
+                </th>
+                <th scope="col">
+                  <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-primary" />
+                  当前停留
+                </th>
+                <th scope="col">转化率</th>
+              </tr>
+            </thead>
+            <tbody>
+              {funnel.stages.map((row) => (
+                <tr key={row.stage} className="border-t border-default-100">
+                  <th scope="row" className="w-12 py-3 text-left font-medium sm:w-20">
+                    {STAGE_PRESENTATION[row.stage].shortLabel}
+                  </th>
+                  <td aria-hidden="true" className="hidden px-1 min-[375px]:table-cell sm:px-3">
+                    <div className="relative h-2 rounded-sm bg-default-100 sm:h-2.5">
+                      <div
+                        className="h-full rounded-sm bg-[#a8cfc1]"
+                        style={{ width: `${(row.reachedCount / funnel.totalApplications) * 100}%` }}
+                      />
+                      <div
+                        className="absolute inset-y-0 left-0 rounded-sm bg-primary"
+                        style={{ width: `${(row.currentCount / funnel.totalApplications) * 100}%` }}
+                      />
+                    </div>
+                  </td>
+                  <td className="w-16 sm:w-20">{row.reachedCount}</td>
+                  <td className="w-16 font-semibold text-primary sm:w-20">{row.currentCount}</td>
+                  <td className="w-[68px] sm:w-24">{row.stageConversionRate.toFixed(1)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function ReviewTopics({ topics }: { readonly topics: AnalyticsFunnelResponse['topWeakTopics'] }) {
+  const peak = topics[0]?.count || 1;
+  return (
+    <Card shadow="none" className="border border-default-200">
+      <CardBody className="gap-5 p-4 sm:p-6">
+        <h2 className="text-lg font-semibold">优先复习</h2>
+        {topics.length === 0 ? (
+          <p className="text-small text-default-500">还没有在面试复盘中记录薄弱知识点</p>
+        ) : (
+          <ol className="space-y-5 text-small">
+            {topics.slice(0, 8).map(({ topic, count }) => (
+              <li key={topic} className="space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium [overflow-wrap:anywhere]">{topic}</span>
+                  <span className="shrink-0 text-tiny tabular-nums text-default-600">出现 {count} 次</span>
+                </div>
+                <div className="h-1.5 rounded-sm bg-default-100">
+                  <div className="h-full rounded-sm bg-primary" style={{ width: `${(count / peak) * 100}%` }} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function SystemActivity({ observability, jobs }: Pick<AnalyticsSnapshot, 'observability' | 'jobs'>) {
+  return (
+    <details className="group text-small">
+      <summary className="flex cursor-pointer list-none items-center gap-2 py-2 text-default-600 hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <ChevronDown size={16} className="transition-transform group-open:rotate-180" />
+        系统运行与后台任务
+      </summary>
+      <div className="mt-2 space-y-5 rounded-xl border border-default-200 bg-content1 p-4 sm:p-6">
+        {observability ? (
+          <dl className="flex flex-wrap items-center gap-x-8 gap-y-3">
+            {[
+              ['运行环境', observability.activeProfile],
+              ['数据库', observability.databaseEngine],
+              ['消息队列', observability.jmsMode]
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-wrap items-baseline gap-2">
+                <dt className="text-default-500">{label}</dt>
+                <dd className="font-mono [overflow-wrap:anywhere]">{value}</dd>
+              </div>
+            ))}
+            <div className="flex items-center gap-2">
+              <dt className="text-default-500">生成引擎</dt>
+              <dd><AiModeBadge mode={observability.configuredAiMode} /></dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="text-default-500">暂时无法加载运行状态</p>
+        )}
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {[
+            { label: 'Swagger', href: '/swagger-ui.html' },
+            { label: 'OpenAPI', href: '/v3/api-docs' },
+            { label: '健康检查', href: '/actuator/health' },
+            { label: 'Prometheus', href: '/actuator/prometheus' }
+          ].map((item) => (
+            <Link key={item.href} isExternal showAnchorIcon href={item.href} size="sm">
+              {item.label}
+            </Link>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-default-200 pt-5">
+          <h2 className="font-semibold">最近后台任务</h2>
+          {observability && (
+            <p className="text-tiny tabular-nums text-default-600">
+              排队 {observability.jobsQueued} · 处理中 {observability.jobsProcessing} · 已完成{' '}
+              {observability.jobsCompleted} · 失败 {observability.jobsFailed}
+            </p>
+          )}
+        </div>
+        {!jobs ? (
+          <p className="text-default-500">暂时无法加载任务记录</p>
+        ) : jobs.length === 0 ? (
+          <p className="text-default-500">暂无任务记录</p>
+        ) : (
+          <ul className="divide-y divide-default-100">
+            {jobs.map((job) => (
+              <li key={job.jobId} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
+                <span className="w-20 font-medium">{JOB_TYPE_LABELS[job.jobType]}</span>
+                <span className={job.status === 'FAILED' ? 'text-danger' : 'text-primary'}>
+                  {JOB_STATUS_LABELS[job.status]}
+                </span>
+                {job.aiMode && <AiModeBadge mode={job.aiMode} />}
+                <div className="flex w-full flex-wrap gap-x-4 gap-y-1 text-tiny text-default-600 sm:ml-auto sm:w-auto">
+                  <span className="font-mono">#{job.jobId.slice(0, 8)}</span>
+                  <span>尝试 {job.attemptCount} 次</span>
+                  <time dateTime={job.updatedAt}>{formatTimestamp(job.updatedAt)}</time>
+                </div>
+                {job.errorSummary && (
+                  <p className="w-full text-danger [overflow-wrap:anywhere]">{job.errorSummary}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
   );
 }

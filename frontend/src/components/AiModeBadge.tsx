@@ -1,5 +1,4 @@
 import { Chip } from '@heroui/react';
-import { Cpu, Sparkles } from 'lucide-react';
 import type { AiMode } from '../api/types';
 import { formatAiModeLabel } from '../lib/validation';
 
@@ -8,15 +7,13 @@ interface AiModeBadgeProps {
 }
 
 export function AiModeBadge({ mode }: AiModeBadgeProps) {
-  const isLlm = mode === 'LLM';
   return (
     <Chip
       size="sm"
+      radius="sm"
       variant="flat"
-      color={isLlm ? 'success' : 'secondary'}
-      startContent={
-        isLlm ? <Sparkles className="ml-1 h-3 w-3" /> : <Cpu className="ml-1 h-3 w-3" />
-      }
+      className="h-6 bg-default-100 px-1 text-xs text-default-600"
+      title={mode === 'LLM' ? 'LLM' : 'Local Fallback'}
     >
       {formatAiModeLabel(mode)}
     </Chip>

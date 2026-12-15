@@ -2,11 +2,96 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  html,
-  body {
-    min-height: 100%;
-    font-family: "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    -webkit-font-smoothing: antialiased;
+:root {
+  --heroui-foreground: 160 13% 13%;
+  --heroui-default-50: 60 12% 97%;
+  --heroui-default-100: 80 9% 95%;
+  --heroui-default-200: 90 6% 88%;
+  --heroui-default-300: 100 5% 79%;
+  --heroui-default-400: 128 4% 51%;
+  --heroui-default-500: 146 5% 40%;
+  --heroui-default-600: 150 6% 33%;
+  --heroui-default-700: 150 6% 25%;
+  --heroui-default: var(--heroui-default-300);
+  --heroui-primary-50: 152 32% 96%;
+  --heroui-primary-100: 153 34% 91%;
+  --heroui-primary-200: 155 32% 83%;
+  --heroui-primary-300: 158 30% 68%;
+  --heroui-primary-400: 160 36% 46%;
+  --heroui-primary-500: 165 65% 23%;
+  --heroui-primary-600: 165 65% 20%;
+  --heroui-primary-700: 165 62% 17%;
+  --heroui-primary: var(--heroui-primary-500);
+  --heroui-focus: var(--heroui-primary-400);
+  --heroui-radius-small: 7px;
+  --heroui-radius-medium: 9px;
+  --heroui-radius-large: 14px;
+  --heroui-border-width-medium: 1px;
+  --heroui-box-shadow-small: none;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+#root {
+  background: #f8f8f5;
+  color: hsl(var(--heroui-foreground));
+}
+
+main, [role="dialog"] {
+  overflow-wrap: anywhere;
+}
+
+[data-slot="input-wrapper"], [data-slot="trigger"][aria-haspopup="listbox"] {
+  box-shadow: none;
+  background-color: white;
+}
+
+.page-title {
+  font-size: clamp(1.375rem, 2.5vw, 1.75rem);
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -.03em;
+}
+
+.workspace {
+  width: min(100% - 3rem, 1184px);
+  margin-inline: auto;
+}
+
+.brand {
+  font-family: "Avenir Next", -apple-system, sans-serif;
+  font-weight: 700;
+  letter-spacing: -.04em;
+  font-size: 21px;
+}
+
+.filter-option {
+  color: hsl(var(--heroui-default-600));
+  font-size: 14px;
+  white-space: nowrap;
+  border-radius: 7px;
+  padding: 7px 13px;
+  transition: background-color .15s;
+}
+
+.filter-option:hover {
+  background: hsl(var(--heroui-default-100));
+}
+
+.filter-option[aria-pressed="true"] {
+  color: #155440;
+  background: #e0eee6;
+  font-weight: 600;
+}
+
+@media (max-width: 639px) {
+  .workspace {
+    width: calc(100% - 2rem);
+  }
+
+  .filter-option {
+    padding: 7px clamp(6px, 6vw - 13px, 10px);
+    font-size: 13px;
   }
 }
