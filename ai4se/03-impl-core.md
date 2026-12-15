@@ -36,8 +36,18 @@ All personal identifiers and credentials are omitted.
 - **Accepted:** All seven stages always returned; zero-safe conversions verified on empty workspace and on missing previous stages; case-insensitive weak-topic merging with deterministic tie ordering.
 - **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml -Dtest=AnalyticsControllerTest test` -> `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0`.
 
+### Exchange 4: Demo seed and reset implementation (FR-06)
+
+- **Prompt summary:** Port and implement `POST /api/demo/seed` and `POST /api/demo/reset` with an idempotent, deterministic sample dataset covering experience cards, five pipeline stages, match snapshots, prep packs, and three retrospectives, plus clean workspace clearing aligned with the V2 tables added in `V2__profile_and_job_pool.sql`.
+- **AI proposal:** `DemoService.seed()` clears the default workspace first (notes, prep packs, match reports, stage history, workspace async jobs, applications, cards, student profile, and domestic job pool items), then inserts 6 CS experience cards, 5 applications across `SAVED`, `APPLIED`, `ONLINE_ASSESSMENT`, `INTERVIEW_1`, and `OFFER` (Java backend internships plus an MSc CS program), 11 stage-history transitions, 5 precomputed match reports, 3 interview prep packs with 5 structured questions each, and 3 interview notes. All precomputed AI artifacts carry `aiMode = FALLBACK` (honest disclosure, no live LLM call during seeding). Tailored resume Markdown is assembled only from the stored selected card titles, organizations, timeframes, summaries, highlights, and skills to respect `PR-01`. `reset()` clears the same workspace tables and returns zero counts.
+- **Revision:** Adapted workspace clearing to also remove the default `student_profiles` row and `job_pool_items` rows so `seed` and `reset` satisfy the V2 "reset workspace and clear all workspace data" contract; extended `DemoControllerTest` to seed those V2 records and assert they are removed.
+- **Accepted:** Fixed dataset counts (6/5/3), three prep packs with 5 questions each, three retrospectives with overlapping `System Design` weak topic, `aiMode = FALLBACK` on every AI artifact, idempotent repeated seeding, and V2 workspace table clearing.
+- **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml -Dtest=DemoControllerTest test` -> `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0`.
+- **Full-suite verification:** `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 26, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS` (4 baseline smoke tests + 7 experience + 9 application + 3 analytics + 3 demo). `npm --prefix frontend run build` -> `tsc --noEmit && vite build` completed successfully with no TypeScript errors.
+
 ## Related commit IDs
 
 - Branch base on `main`: `7471953`
 - Experience library module: `34306a4`
 - Application pipeline module: `4d3d4a7`
+- Analytics funnel module: `58d3278`
