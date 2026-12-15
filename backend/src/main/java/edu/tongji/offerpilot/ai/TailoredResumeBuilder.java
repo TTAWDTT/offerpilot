@@ -6,6 +6,8 @@ import edu.tongji.offerpilot.shared.entity.StudentProfile;
 import edu.tongji.offerpilot.shared.util.JsonCodec;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -44,7 +46,8 @@ public class TailoredResumeBuilder {
 
 		markdown.append("\n## Selected Experience\n");
 		for (ExperienceCard card : selectedCards) {
-			markdown.append("\n### ").append(card.getTitle().trim()).append("\n");
+			String title = card.getTitle().trim();
+			markdown.append("\n### ").append(title).append("\n");
 			List<String> meta = new ArrayList<>();
 			String organization = TextUtil.trimToNull(card.getOrganization());
 			String timeframe = TextUtil.trimToNull(card.getTimeframe());
@@ -57,14 +60,26 @@ public class TailoredResumeBuilder {
 			if (!meta.isEmpty()) {
 				markdown.append("*").append(String.join(" | ", meta)).append("*\n");
 			}
-			markdown.append("\n").append(card.getSummary().trim()).append("\n");
-			List<String> highlights = jsonCodec.readStringList(card.getHighlightsJson());
+			List<String> highlights = jsonCodec.readStringList(card.getHighlightsJson()).stream()
+					.map(TextUtil::trimToNull)
+					.filter(Objects::nonNull)
+					.filter(line -> !line.equals(title))
+					.distinct().toList();
+			// Fallback imports retain the entire source paragraph in the summary.
+			String summary = card.getSummary().lines()
+					.filter(line -> !line.trim().equals(title))
+					.filter(line -> {
+						String text = line.trim().replaceFirst("^[-*•·]\\s*", "");
+						return !text.equals(title) && !highlights.contains(text);
+					})
+					.collect(Collectors.joining("\n")).trim();
+			if (!summary.isEmpty()) {
+				markdown.append("\n").append(summary).append("\n");
+			}
 			if (!highlights.isEmpty()) {
 				markdown.append("\n");
 				for (String highlight : highlights) {
-					if (highlight != null && !highlight.isBlank()) {
-						markdown.append("- ").append(highlight.trim()).append("\n");
-					}
+					markdown.append("- ").append(highlight).append("\n");
 				}
 			}
 			List<String> skills = jsonCodec.readStringList(card.getSkillsJson());
