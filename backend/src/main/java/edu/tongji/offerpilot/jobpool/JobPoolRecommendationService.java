@@ -142,6 +142,7 @@ public class JobPoolRecommendationService {
 					: (int) Math.min(100L, Math.max(0L, Math.round(100.0 * covered / requiredTerms.size())));
 			boolean cityMatched = targetCities.contains(LiveFeedSupport.canonicalCity(item.getCity()));
 			int matchScore = Math.min(100, baseScore + (cityMatched ? CITY_MATCH_BOOST : 0));
+			JobPoolApplicationFields applicationFields = JobPoolApplicationFields.from(item);
 			responses.add(new JobPoolRecommendationResponse(
 					item.getId(),
 					item.getSource(),
@@ -157,7 +158,10 @@ public class JobPoolRecommendationService {
 					List.copyOf(matchedSkills),
 					List.copyOf(missingSkills),
 					cityMatched,
-					trackedApplications.get(trackKey(item.getTitle(), item.getOrganization(), item.getDescription())),
+					trackedApplications.get(trackKey(
+							applicationFields.title(),
+							applicationFields.organization(),
+							applicationFields.description())),
 					item.getFetchedAt()));
 		}
 		responses.sort(Comparator

@@ -132,18 +132,20 @@ class JobPoolRecommendationServiceTest {
 	}
 
 	@Test
-	void reportsAlreadyTrackedApplicationIdByExactSnapshot() {
+	void reportsAlreadyTrackedApplicationIdThroughNormalizedFields() {
+		JobPoolItem trackedItem = item(1L, "Java", "Java", "Shanghai", "Java", List.of("Java"));
+		JobPoolApplicationFields fields = JobPoolApplicationFields.from(trackedItem);
 		ApplicationRecord application = new ApplicationRecord();
 		application.setId(99L);
 		application.setWorkspaceId("default");
 		application.setApplicationType(ApplicationType.JOB);
-		application.setTargetTitle("Java");
-		application.setOrganization("Java");
-		application.setDescription("Java");
+		application.setTargetTitle(fields.title());
+		application.setOrganization(fields.organization());
+		application.setDescription(fields.description());
 		application.setStage(ApplicationStage.SAVED);
 		when(profileRepository.findById("default")).thenReturn(Optional.empty());
 		when(itemRepository.findByWorkspaceIdAndActiveTrueOrderByFetchedAtDescIdDesc("default"))
-				.thenReturn(List.of(item(1L, "Java", "Java", "Shanghai", "Java", List.of("Java"))));
+				.thenReturn(List.of(trackedItem));
 		when(applicationRepository.findByWorkspaceIdOrderByUpdatedAtDescIdDesc("default"))
 				.thenReturn(List.of(application));
 

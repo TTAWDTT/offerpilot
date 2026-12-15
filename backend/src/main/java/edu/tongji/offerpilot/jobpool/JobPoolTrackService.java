@@ -1,6 +1,5 @@
 package edu.tongji.offerpilot.jobpool;
 
-import edu.tongji.offerpilot.ai.TextUtil;
 import edu.tongji.offerpilot.shared.entity.ApplicationRecord;
 import edu.tongji.offerpilot.shared.entity.AsyncJob;
 import edu.tongji.offerpilot.shared.entity.JobPoolItem;
@@ -53,13 +52,10 @@ public class JobPoolTrackService {
 		ApplicationRecord application = new ApplicationRecord();
 		application.setWorkspaceId(workspaceId);
 		application.setApplicationType(item.getApplicationType());
-		application.setTargetTitle(TextUtil.truncateTrimmed(item.getTitle(), 120));
-		application.setOrganization(TextUtil.truncateTrimmed(item.getOrganization(), 120));
-		String description = item.getDescription() == null ? "" : item.getDescription().trim();
-		if (TextUtil.codePointLength(description) < 20) {
-			description = (description + "\n\nImported from the " + item.getSource() + " job pool.").trim();
-		}
-		application.setDescription(TextUtil.truncate(description, 20_000));
+		JobPoolApplicationFields fields = JobPoolApplicationFields.from(item);
+		application.setTargetTitle(fields.title());
+		application.setOrganization(fields.organization());
+		application.setDescription(fields.description());
 		application.setStage(initialStage);
 		application.setTopN(topN);
 		ApplicationRecord saved = applicationRepository.saveAndFlush(application);

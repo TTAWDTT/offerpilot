@@ -359,6 +359,45 @@ class OfferPilotFlowIntegrationTest {
 	}
 
 	@Test
+	void trackedJobPoolItemsWithLongTitleAndShortDescriptionRemainRecognizedAfterRefresh() throws Exception {
+		JobPoolItem longTitleItem = createJobPoolItem(
+				JobPoolSource.V2EX_LIVE,
+				"v2ex-long-title",
+				"L".repeat(128),
+				"A job description that is long enough for tracking.");
+		JobPoolItem shortDescriptionItem = createJobPoolItem(
+				JobPoolSource.V2EX_LIVE,
+				"v2ex-short-description",
+				"Short Description Role",
+				"abcd");
+
+		long longTitleApplicationId = trackJobPoolItem(longTitleItem.getId());
+		long shortDescriptionApplicationId = trackJobPoolItem(shortDescriptionItem.getId());
+
+		ApplicationRecord longTitleApplication = applicationRepository.findById(longTitleApplicationId).orElseThrow();
+		assertThat(longTitleApplication.getTargetTitle()).hasSize(120);
+		ApplicationRecord shortDescriptionApplication = applicationRepository
+				.findById(shortDescriptionApplicationId)
+				.orElseThrow();
+		assertThat(shortDescriptionApplication.getDescription())
+				.isEqualTo("abcd\n\nImported from the V2EX_LIVE job pool.");
+		assertThat(shortDescriptionApplication.getDescription()).hasSize(43);
+
+		MvcResult recommendations = mockMvc.perform(get("/api/job-pool/recommendations"))
+				.andExpect(status().isOk())
+				.andReturn();
+		JsonNode recommendationArray = objectMapper.readTree(recommendations.getResponse().getContentAsString());
+		Map<Long, Long> trackedByItemId = new LinkedHashMap<>();
+		for (JsonNode recommendation : recommendationArray) {
+			trackedByItemId.put(
+					recommendation.path("id").asLong(),
+					recommendation.path("alreadyTrackedApplicationId").asLong());
+		}
+		assertThat(trackedByItemId.get(longTitleItem.getId())).isEqualTo(longTitleApplicationId);
+		assertThat(trackedByItemId.get(shortDescriptionItem.getId())).isEqualTo(shortDescriptionApplicationId);
+	}
+
+	@Test
 	void completedJobRedeliveryIsAcknowledgedWithoutReprocessing() throws Exception {
 		MvcResult syncResult = mockMvc.perform(post("/api/job-pool/sync")
 						.contentType(MediaType.APPLICATION_JSON)
@@ -485,6 +524,38 @@ class OfferPilotFlowIntegrationTest {
 		card.setSkillsJson(jsonCodec.toJson(skills));
 		card.setUpdatedAt(updatedAt);
 		return experienceCardRepository.save(card);
+	}
+
+	private JobPoolItem createJobPoolItem(
+			JobPoolSource source,
+			String externalId,
+			String title,
+			String description
+	) {
+		JobPoolItem item = new JobPoolItem();
+		item.setWorkspaceId("default");
+		item.setSource(source);
+		item.setExternalId(externalId);
+		item.setTitle(title);
+		item.setOrganization("Example Org");
+		item.setCity("Shanghai");
+		item.setApplicationType(ApplicationType.JOB);
+		item.setDescription(description);
+		item.setSkillsJson("[\"Java\"]");
+		item.setActive(true);
+		item.setFetchedAt(OffsetDateTime.now(ZoneOffset.UTC));
+		return jobPoolItemRepository.save(item);
+	}
+
+	private long trackJobPoolItem(long itemId) throws Exception {
+		MvcResult trackResult = mockMvc.perform(post("/api/job-pool/{id}/track", itemId)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{}"))
+				.andExpect(status().isCreated())
+				.andReturn();
+		JsonNode tracked = objectMapper.readTree(trackResult.getResponse().getContentAsString());
+		awaitJob(tracked.path("matchJobId").asText(), AsyncJobStatus.COMPLETED);
+		return tracked.path("application").path("id").asLong();
 	}
 
 	private StudentProfile createProfile() {
