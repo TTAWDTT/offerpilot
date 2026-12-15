@@ -73,6 +73,13 @@ All personal identifiers and credentials are omitted.
 - **Rejected:** Clamping display values to 100% (would hide the denominator mismatch instead of fixing the formula) and requiring only set intersection without ordering (would count downgrades as forward conversions).
 - **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 32, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Note: the default local `JAVA_HOME` pointed to JDK 24/25, where embedded Artemis fails to initialise; JDK 21 `C:\Users\12458\.jdks\jdk-21.0.13.1+2` was used.
 
+### Exchange 8: Remove consumer-timing dependency from application controller tests
+
+- **Prompt summary:** After merging the JMS branch, `ApplicationControllerTest` failed intermittently because its assertions on `AsyncJobStatus.QUEUED` and `attemptCount == 0` raced with the live `JD_MATCH` and `INTERVIEW_PREP` consumers, which could move jobs to `PROCESSING` before the post-request lookup. Controller tests should verify the returned job ID, job type, application association, and job count; enqueue-instant `QUEUED`/zero-attempt assertions belong in a producer-side test isolated from consumers, while end-to-end final artifacts remain covered by the flow integration tests.
+- **AI proposal:** Removed the `status` and `attemptCount` assertions from both spots in `ApplicationControllerTest` and added explicit returned-job-ID, type, application-ID, and job-count assertions. Added `ApplicationJobProducerTest` with `@MockBean JmsTemplate` so no messages reach the consumers: it verifies the persisted `JD_MATCH` and `INTERVIEW_PREP` jobs are `QUEUED` with `attemptCount == 0`, the correct type/application association, and that the producer sends the expected JSON payload to `JmsQueues.JD_MATCH` / `JmsQueues.INTERVIEW_PREP`.
+- **Accepted:** Producer-side isolation through a mocked `JmsTemplate`, keeping controller tests focused on the HTTP contract and row metadata that consumers never mutate; final match reports and interview prep packs continue to be verified by `OfferPilotFlowIntegrationTest` on the merged branch.
+- **Verification (JDK 21):** On the merged branch (`merge-pr4`), full suite ran twice back-to-back: round 1 `Tests run: 85, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`; round 2 `Tests run: 85, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. On `feat/core-api`: `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+
 ## Related commit IDs
 
 - Branch base on `main`: `7471953`
@@ -84,3 +91,4 @@ All personal identifiers and credentials are omitted.
 - Idempotent same-stage stale-version fix: `dc7e1d4`
 - Seeded match skill consistency fix: `e6615b4`
 - Funnel stage conversion scoping fix: `55b1fa7`
+- Application job test consumer-timing decoupling: `0e84dd0`
