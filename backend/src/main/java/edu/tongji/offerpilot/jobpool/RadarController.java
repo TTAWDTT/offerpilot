@@ -1,0 +1,61 @@
+package edu.tongji.offerpilot.jobpool;
+
+import edu.tongji.offerpilot.application.CreateApplicationResponse;
+import edu.tongji.offerpilot.shared.model.ApplicationType;
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/radar")
+class RadarController {
+	private final RadarRecommendations recommendations;
+	private final RadarRefresh refresh;
+
+	RadarController(RadarRecommendations recommendations, RadarRefresh refresh) {
+		this.recommendations = recommendations;
+		this.refresh = refresh;
+	}
+
+	@GetMapping("/jobs")
+	RadarRecommendations.Page jobs(
+			@RequestParam(defaultValue = "") List<String> city,
+			@RequestParam(defaultValue = "") String query,
+			@RequestParam(required = false) ApplicationType applicationType,
+			@RequestParam(required = false) String category,
+			@RequestParam(required = false) String degree,
+			@RequestParam(required = false) Integer graduateYear,
+			@RequestParam(defaultValue = "recommended") String sort,
+			@RequestParam(defaultValue = "") List<String> companies,
+			@RequestParam(defaultValue = "false") boolean followedOnly,
+			@RequestParam(defaultValue = "false") boolean includeStale,
+			@RequestParam(defaultValue = "1") int page) {
+		return recommendations.search(new RadarRecommendations.Filters(city, query, applicationType,
+				category, degree, graduateYear, sort, companies, followedOnly, includeStale, page));
+	}
+
+	@PostMapping("/sync")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	Map<String, Boolean> sync() {
+		refresh.request();
+		return Map.of("accepted", true);
+	}
+
+	@GetMapping("/calendar")
+	List<RadarCatalog.CalendarEntry> calendar() {
+		return recommendations.calendar();
+	}
+
+	@PostMapping("/jobs/{id}/track")
+	@ResponseStatus(HttpStatus.CREATED)
+	CreateApplicationResponse track(@PathVariable long id) {
+		return recommendations.track(id);
+	}
+}
