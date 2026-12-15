@@ -11,6 +11,7 @@
   - Member 1: `[TBD_FULL_NAME_1]`, `[TBD_MATRIC_NO_1]`, `[TBD_PHONE_1]`, `[TBD_EMAIL_1]`
   - Member 2: `[TBD_FULL_NAME_2]`, `[TBD_MATRIC_NO_2]`, `[TBD_PHONE_2]`, `[TBD_EMAIL_2]`
   - Member 3: `[TBD_FULL_NAME_3]`, `[TBD_MATRIC_NO_3]`, `[TBD_PHONE_3]`, `[TBD_EMAIL_3]`
+  - Member 4: `[TBD_FULL_NAME_4]`, `[TBD_MATRIC_NO_4]`, `[TBD_PHONE_4]`, `[TBD_EMAIL_4]`
 
 ## Problem statement and goal
 

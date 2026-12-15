@@ -16,13 +16,16 @@ Do not rename database columns, enum constants, REST routes, JSON keys, or JMS q
 
 ## 2. Respect exclusive directory ownership
 
-Team T04 splits parallel implementation into three non-overlapping branches created from `main`. Edit only your branch's owned paths. Never refactor another member's package and never add unapproved dependencies to `backend/pom.xml` or `frontend/package.json`.
+Team T04 develops on four member branches created from `main`. The list-read handoff below is the only exception to exclusive package ownership. Edit only your branch's owned paths. Never refactor another member's package and never add unapproved dependencies to `backend/pom.xml` or `frontend/package.json`.
 
 | Member | Branch | Allowed write paths | AI4SE log file |
 | --- | --- | --- | --- |
 | Member A | `feat/core-api` | `backend/src/main/java/edu/tongji/offerpilot/{profile,experience,application,analytics,demo}/**`, matching tests in `backend/src/test/java/edu/tongji/offerpilot/{profile,experience,application,analytics,demo}/**` | `ai4se/03-impl-core.md` |
 | Member B | `feat/jms-ai-ops` | `backend/src/main/java/edu/tongji/offerpilot/{resume,jobpool,jms,ai,observability}/**`, matching tests in `backend/src/test/java/edu/tongji/offerpilot/{resume,jobpool,jms,ai,observability}/**`, `docker/**` | `ai4se/03-impl-jms-ai.md` |
 | Member C | `feat/frontend-qa` | `frontend/src/**` (except `frontend/src/api/types.ts` unless approved), `backend/src/test/java/edu/tongji/offerpilot/e2e/**`, `docs/report/**`, `docs/slides/**` | `ai4se/03-impl-frontend-qa.md` |
+| Member D | `feat/performance` | `backend/src/main/java/edu/tongji/offerpilot/applicationlist/**`, matching tests under `backend/src/test/java/edu/tongji/offerpilot/applicationlist/**`, `docs/performance/**`, `ai4se/evidence/performance/**`, and the list-read handoff below | `ai4se/03-impl-performance.md` |
+
+**A to D handoff.** After PR #5 lands and A hands off the list read path, D may edit only `ApplicationService.list(...)` and the imports, field and constructor injection needed for that method in `backend/src/main/java/edu/tongji/offerpilot/application/ApplicationService.java`. A retains all other responsibilities in the file. Coordinate the edit with A before touching it. C retains end-to-end QA. See [D's assignment](docs/performance/README.md).
 
 Shared files locked on `main`: `backend/pom.xml`, `backend/src/main/resources/application*.yml`, `backend/src/main/resources/db/migration/V1__init_schema.sql`, `backend/src/main/resources/db/migration/V2__profile_and_job_pool.sql`, `backend/src/main/java/edu/tongji/offerpilot/shared/**`, `frontend/package.json`, `frontend/src/api/types.ts`, `.github/workflows/ci.yml`, `AGENTS.md`.
 
