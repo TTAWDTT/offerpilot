@@ -2,7 +2,6 @@ package edu.tongji.offerpilot.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.closeTo;
-import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -30,7 +29,10 @@ import edu.tongji.offerpilot.shared.repository.JobPoolItemRepository;
 import edu.tongji.offerpilot.shared.repository.MatchReportRepository;
 import edu.tongji.offerpilot.shared.repository.StageHistoryRepository;
 import edu.tongji.offerpilot.shared.repository.StudentProfileRepository;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -125,6 +127,10 @@ class DemoControllerTest {
 
 		List<ExperienceCard> cards = experienceCardRepository.findAll();
 		Set<Long> cardIds = cards.stream().map(ExperienceCard::getId).collect(Collectors.toSet());
+		Map<Long, Set<String>> skillsByCardId = new HashMap<>();
+		for (ExperienceCard card : cards) {
+			skillsByCardId.put(card.getId(), readSkillSet(card.getSkillsJson()));
+		}
 		assertThat(cards).allSatisfy(card -> assertThat(card.getTitle()).isNotBlank());
 
 		for (ApplicationRecord app : applications) {
@@ -137,10 +143,18 @@ class DemoControllerTest {
 			assertThat(report.getTailoredResumeMarkdown()).isNotBlank();
 			JsonNode selectedIds = objectMapper.readTree(report.getSelectedCardIdsJson());
 			assertThat(selectedIds.size()).isBetween(1, app.getTopN());
+			Set<String> selectedSkills = new HashSet<>();
 			for (JsonNode selectedId : selectedIds) {
 				assertThat(cardIds).contains(selectedId.asLong());
+				selectedSkills.addAll(skillsByCardId.getOrDefault(selectedId.asLong(), Set.of()));
 			}
 			assertThat(selectedIds.size()).isPositive();
+			assertThat(selectedSkills)
+					.as("matched skills for %s must come from the selected experience cards", app.getTargetTitle())
+					.containsAll(readSkillSet(report.getMatchedSkillsJson()));
+			assertThat(readSkillSet(report.getMissingSkillsJson()))
+					.as("missing skills for %s must not already exist in the selected cards", app.getTargetTitle())
+					.doesNotContainAnyElementsOf(selectedSkills);
 		}
 
 		List<InterviewPrepPack> packs = prepPackRepository.findAll();
@@ -285,5 +299,13 @@ class DemoControllerTest {
 				.andExpect(jsonPath("$.experienceCount").value(6))
 				.andExpect(jsonPath("$.applicationCount").value(5))
 				.andExpect(jsonPath("$.noteCount").value(3));
+	}
+
+	private Set<String> readSkillSet(String json) throws Exception {
+		Set<String> skills = new HashSet<>();
+		for (JsonNode node : objectMapper.readTree(json)) {
+			skills.add(node.asText().toLowerCase(Locale.ROOT));
+		}
+		return skills;
 	}
 }

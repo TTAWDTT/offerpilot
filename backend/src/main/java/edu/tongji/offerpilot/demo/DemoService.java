@@ -246,7 +246,7 @@ public class DemoService {
 				ApplicationType.INTERNSHIP,
 				"Java Backend Intern",
 				"FinBridge Technology",
-				"Assist the backend team in building Spring Boot REST services backed by PostgreSQL. Responsibilities include writing JUnit 5 tests, working with Spring Data JPA, and documenting APIs with OpenAPI.",
+				"Assist the backend team in building Java Spring Boot REST services backed by PostgreSQL. Responsibilities include writing JUnit 5 tests, working with Spring Data JPA, and documenting APIs with OpenAPI. Exposure to Kafka or Kubernetes is a plus.",
 				ApplicationStage.SAVED,
 				base.minusDays(5)
 		));
@@ -254,7 +254,7 @@ public class DemoService {
 				ApplicationType.INTERNSHIP,
 				"Spring Boot Backend Intern",
 				"CloudLine Systems",
-				"Join the platform team to develop Spring Boot microservices with SQL databases, Redis caching, and Docker-based deployments. You will write automated tests and participate in code reviews.",
+				"Join the platform team to develop Java Spring Boot microservices with SQL databases, Redis caching, and Docker-based deployments. You will write JUnit 5 automated tests and participate in code reviews. Experience with Kafka or Kubernetes is a plus.",
 				ApplicationStage.APPLIED,
 				base.minusDays(4)
 		));
@@ -262,7 +262,7 @@ public class DemoService {
 				ApplicationType.INTERNSHIP,
 				"Software Engineer Intern",
 				"Nimbus Cloud",
-				"Work on event-driven backend services using Java, Jakarta JMS, and PostgreSQL. Candidates should understand message retries, dead-letter queues, observability with Micrometer, and database query optimization.",
+				"Work on event-driven backend services using Java, Jakarta JMS, and PostgreSQL. Candidates should understand message retries, dead-letter queues, observability with Micrometer, and database query optimization. Familiarity with Kafka or Kubernetes is a plus.",
 				ApplicationStage.ONLINE_ASSESSMENT,
 				base.minusDays(3)
 		));
@@ -270,7 +270,7 @@ public class DemoService {
 				ApplicationType.JOB,
 				"Backend Java Developer",
 				"Harbor Pay",
-				"Design and maintain Spring Boot services for payment workflows. The role requires strong Java, SQL, REST API design, testing discipline with JUnit 5, and experience with message queues such as ActiveMQ Artemis.",
+				"Design and maintain Spring Boot services for payment workflows. The role requires strong Java, SQL, REST API design, testing discipline with JUnit 5, and experience with message queues such as Jakarta JMS on ActiveMQ Artemis. Familiarity with Kafka or Kubernetes is a plus.",
 				ApplicationStage.INTERVIEW_1,
 				base.minusDays(2)
 		));
@@ -278,7 +278,7 @@ public class DemoService {
 				ApplicationType.GRAD_SCHOOL,
 				"MSc in Computer Science",
 				"Tongji University",
-				"The graduate program seeks applicants with strong foundations in algorithms, data structures, database systems, and research experience, including technical writing and software engineering projects.",
+				"The graduate program seeks applicants with strong foundations in algorithms, data structures, database systems, and research experience, including Java programming, technical writing, and software engineering projects. Coursework in machine learning or statistics is valued.",
 				ApplicationStage.OFFER,
 				base.minusDays(1)
 		));
@@ -343,8 +343,8 @@ public class DemoService {
 				applications.get(0),
 				List.of(cards.get(0), cards.get(1), cards.get(3)),
 				80,
-				List.of("Java", "Spring Boot", "PostgreSQL", "REST APIs", "JUnit 5", "OpenAPI"),
-				List.of("Spring Data JPA", "Git"),
+				List.of("Java", "Spring Boot", "Spring Data JPA", "PostgreSQL", "REST APIs", "JUnit 5", "OpenAPI"),
+				List.of("Kafka", "Kubernetes"),
 				base.minusDays(5).plusMinutes(5)
 		);
 		addMatchReport(
@@ -375,7 +375,7 @@ public class DemoService {
 				applications.get(4),
 				List.of(cards.get(4), cards.get(5), cards.get(3)),
 				79,
-				List.of("Java", "Algorithms", "Data Structures", "Database Design", "Technical Writing", "Problem Solving"),
+				List.of("Java", "Algorithms", "Data Structures", "Database Design", "Technical Writing"),
 				List.of("Machine Learning", "Statistics"),
 				base.minusDays(1).plusMinutes(5)
 		);
