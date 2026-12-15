@@ -1,4 +1,4 @@
-# OfferPilot system architecture and 3-person split
+# OfferPilot system architecture and four-person team responsibilities
 
 ## System architecture
 
@@ -139,15 +139,16 @@ erDiagram
     APPLICATIONS ||--o{ ASYNC_JOBS : tracks
 ```
 
-## Three-person parallel division and exclusive ownership
+## Four-person parallel division and exclusive ownership
 
-After the shared baseline and compilable scaffold land on `main`, the three team members branch from `main` and edit only their owned paths.
+After the shared baseline and compilable scaffold land on `main`, the four team members branch from `main` and follow the path assignments and list-read handoff in `AGENTS.md`.
 
 | Member | Branch | Exclusive owned paths | Deliverables |
 | --- | --- | --- | --- |
 | Member A (Core Backend and Data) | `feat/core-api` | `backend/src/main/java/edu/tongji/offerpilot/profile/`, `experience/`, `application/`, `analytics/`, `demo/`, matching tests under `backend/src/test/java/edu/tongji/offerpilot/{profile,experience,application,analytics,demo}/`, and `ai4se/03-impl-core.md` | Student Profile and self-introduction CRUD, Experience CRUD, Application CRUD, Kanban stage state machine with optimistic locking, cumulative funnel analytics, idempotent demo seed and reset, OpenAPI controller annotations, unit and MockMvc tests |
 | Member B (JMS, SE4AI, Domestic Job Pool, Observability, Docker) | `feat/jms-ai-ops` | `backend/src/main/java/edu/tongji/offerpilot/resume/`, `jobpool/`, `jms/`, `ai/`, `observability/`, matching tests under `backend/src/test/java/edu/tongji/offerpilot/{resume,jobpool,jms,ai,observability}/`, `docker/`, and `ai4se/03-impl-jms-ai.md` | PDF and text resume parsing, domestic tech job sync (V2EX, RubyChina, curated China campus pool) and recommendation ranking, Artemis consumer pipelines and DLQ handling, deterministic plus OpenAI-compatible AI gateway, match scoring and tailored Markdown builder using Profile bio, interview prep generator, Micrometer counters and `/api/observability/summary`, Dockerfiles and `docker-compose.yml`, unit and embedded JMS integration tests |
 | Member C (React Frontend, QA, Delivery Docs) | `feat/frontend-qa` | `frontend/src/`, `backend/src/test/java/edu/tongji/offerpilot/e2e/`, `docs/report/`, `docs/slides/`, `ai4se/03-impl-frontend-qa.md`, `ai4se/04-testing-review.md`, `ai4se/05-delivery.md` | Warm Editorial Paper React client with persistent Profile sidebar, Discover and Domestic Job Recommendations, Experience Cards with drawer forms, Kanban and Interview Prep, Funnel Insights and Observability, cross-module E2E tests, English screenshots, English report PDF, English presentation slides PDF, final ZIP assembly |
+| Member D (Performance) | `feat/performance` | The `applicationlist/` production and test packages, `docs/performance/`, `ai4se/evidence/performance/`, `ai4se/03-impl-performance.md` and the limited handoff from A in `AGENTS.md` | Measure and optimize `GET /api/applications`, check response equivalence and provide measured results to C. See the [performance brief](performance/README.md). |
 
 ## Shared baseline files locked on `main`
 
