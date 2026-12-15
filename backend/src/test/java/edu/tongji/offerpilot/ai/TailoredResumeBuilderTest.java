@@ -51,6 +51,46 @@ class TailoredResumeBuilderTest {
 	}
 
 	@Test
+	void rendersFallbackTitleAndBulletsOnceWhileKeepingTheNarrative() {
+		ResumeCardDraft draft = new DeterministicFallbackEngine(jsonCodec).extractResume("""
+				Search service
+				Built a Java service for course search.
+				- Added a SQL store.
+				• Introduced a cache.
+				""").cards().getFirst();
+		ExperienceCard card = new ExperienceCard();
+		card.setTitle(draft.title());
+		card.setSummary(draft.summary());
+		card.setHighlightsJson(jsonCodec.toJson(draft.highlights()));
+		card.setSkillsJson(jsonCodec.toJson(draft.skills()));
+
+		String markdown = builder.build(application(), null, List.of(card));
+
+		assertThat(markdown).endsWith("""
+				### Search service
+
+				Built a Java service for course search.
+
+				- Added a SQL store.
+				- Introduced a cache.
+
+				**Skills:** Java, SQL
+				""");
+	}
+
+	@Test
+	void keepsDistinctSummaryLinesThatShareATitleOrHighlightPrefix() {
+		ExperienceCard card = new ExperienceCard();
+		card.setTitle("Search service");
+		card.setSummary("Search service for students.\n- Added a cache for course names.");
+		card.setHighlightsJson(jsonCodec.toJson(List.of("Added a cache")));
+
+		String markdown = builder.build(application(), null, List.of(card));
+
+		assertThat(markdown).contains("Search service for students.\n- Added a cache for course names.\n\n- Added a cache\n");
+	}
+
+	@Test
 	void emptyLibraryShowsGuidance() {
 		String markdown = builder.build(application(), null, List.of());
 
