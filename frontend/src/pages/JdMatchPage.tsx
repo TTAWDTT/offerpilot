@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
-  CircularProgress,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Divider,
   Drawer,
   DrawerBody,
   DrawerContent,
@@ -9,9 +13,13 @@ import {
   DrawerHeader,
   Input,
   Link,
+  Progress,
   Select,
   SelectItem,
   Spinner,
+  Tab,
+  Tabs,
+  Tooltip,
   Textarea
 } from '@heroui/react';
 import {
@@ -22,6 +30,7 @@ import {
   Check,
   Copy,
   Download,
+  MapPin,
   Plus,
   RefreshCw,
   Search,
@@ -247,98 +256,93 @@ export function JdMatchPage({
   return (
     <div className="space-y-5">
       <div className={showDetail ? 'hidden space-y-5 md:block' : 'space-y-5'}>
+        {!tracked && (
+          <Card shadow="sm" className="flight">
+            <CardBody className="gap-7 p-4 sm:p-8 md:gap-5">
+              <h1 className="page-title">国内技术岗</h1>
+              <div className="flex w-full min-w-0 gap-2 md:w-[55%] lg:max-w-[550px]">
+                <Input
+                  aria-label="搜索岗位、公司或技能"
+                  isClearable
+                  className="min-w-0 flex-1"
+                  placeholder="搜索岗位"
+                  startContent={<Search size={17} className="shrink-0 text-default-500" />}
+                  value={queryFilter}
+                  onValueChange={setQueryFilter}
+                />
+                <Select
+                  aria-label="筛选岗位来源"
+                  className="w-28 lg:w-40"
+                  startContent={<SlidersHorizontal size={15} className="hidden shrink-0 text-default-500 lg:block" />}
+                  selectedKeys={[sourceFilter]}
+                  disallowEmptySelection
+                  onSelectionChange={(keys) => {
+                    if (keys !== 'all') setSourceFilter(ALL_JOB_SOURCES.find((src) => keys.has(src)) ?? 'ALL');
+                  }}
+                >
+                  {[
+                    { key: 'ALL', label: '全部来源' },
+                    ...ALL_JOB_SOURCES.map((source) => ({ key: source, label: JOB_SOURCE_LABELS[source] }))
+                  ].map((opt) => (
+                    <SelectItem key={opt.key}>{opt.label}</SelectItem>
+                  ))}
+                </Select>
+              </div>
+            </CardBody>
+          </Card>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 sm:gap-5">
-            <h1 className="page-title">{tracked ? '已跟进' : '国内技术岗'}</h1>
+          {tracked ? (
+            <h1 className="page-title">已跟进岗位</h1>
+          ) : (
+            <Tabs
+              aria-label="意向城市"
+              color="primary"
+              variant="light"
+              radius="full"
+              fullWidth
+              className="max-w-full md:max-w-[52%] lg:max-w-[435px]"
+              classNames={{ tabList: 'gap-0', tab: 'px-0' }}
+              selectedKey={cityFilter}
+              onSelectionChange={(key) => setCityFilter(String(key))}
+            >
+              {DOMESTIC_CITY_CHIPS.map((city) => <Tab key={city.value} title={city.label} />)}
+            </Tabs>
+          )}
+          <div className="ml-auto flex items-center gap-2 max-md:w-full max-md:justify-end">
             {tracked ? (
-              <button onClick={browse} className="flex items-center gap-1 text-sm text-primary">
-                <ArrowLeft size={15} /> 推荐岗位
-              </button>
+              <Button color="primary" variant="light" className="mr-auto" startContent={<ArrowLeft size={16} />} onPress={browse}>
+                推荐岗位
+              </Button>
             ) : firstApp && (
-              <button
-                onClick={() => onViewChange({ applicationId: firstApp.id, detailOpen: false })}
-                className="flex items-center gap-1.5 text-sm text-default-500 hover:text-primary"
-                aria-label={`已跟进 ${applications.length}`}
-              >
-                <Bookmark size={15} /> <span className="hidden min-[385px]:inline">已跟进</span>{applications.length}
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-3">
-            {!tracked && !offlineMode && (filtered || recommendations.length > 0) && (
               <Button
                 variant="light"
-                className="h-9 min-w-0 gap-1.5 px-2 text-default-600"
-                isLoading={syncingPool || syncPending}
-                startContent={!syncingPool && !syncPending && <RefreshCw size={15} />}
-                onPress={() => void handleSyncDomesticPool()}
-                aria-label="同步岗位"
+                className="mr-auto"
+                startContent={<Bookmark size={16} />}
+                onPress={() => onViewChange({ applicationId: firstApp.id, detailOpen: false })}
               >
-                <span className="hidden sm:inline">同步岗位</span>
+                已跟进 {applications.length}
               </Button>
             )}
-            <Button
-              color="primary"
-              aria-label="添加岗位"
-              className="h-9 min-w-0 gap-1.5 px-2.5 min-[350px]:px-3.5 sm:h-10"
-              startContent={<Plus size={17} />}
-              onPress={() => { setCreateError(null); setCustomModalOpen(true); }}
-            >
-              <span className="hidden min-[350px]:inline">添加岗位</span>
+            {!tracked && !offlineMode && (filtered || recommendations.length > 0) && (
+              <Tooltip content="同步岗位">
+                <Button
+                  isIconOnly
+                  variant="flat"
+                  isLoading={syncingPool || syncPending}
+                  onPress={() => void handleSyncDomesticPool()}
+                  aria-label="同步岗位"
+                >
+                  <RefreshCw size={16} />
+                </Button>
+              </Tooltip>
+            )}
+            <Button color="primary" startContent={<Plus size={17} />}
+              onPress={() => { setCreateError(null); setCustomModalOpen(true); }}>
+              添加岗位
             </Button>
           </div>
         </div>
-        {!tracked && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex max-w-full items-center gap-0.5 overflow-x-auto" role="group" aria-label="意向城市">
-              {DOMESTIC_CITY_CHIPS.map((city) => (
-                <button
-                  key={city.value}
-                  className="filter-option"
-                  aria-pressed={cityFilter === city.value}
-                  onClick={() => setCityFilter(city.value)}
-                >
-                  {city.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex w-full min-w-0 gap-2 sm:w-auto">
-              <Input
-                aria-label="搜索岗位、公司或技能"
-                size="sm"
-                variant="bordered"
-                isClearable
-                className="min-w-0 flex-1 sm:w-60 sm:flex-none"
-                classNames={{ inputWrapper: 'h-9 px-3 border-default-200', input: 'text-sm' }}
-                placeholder="搜岗位或技能"
-                startContent={<Search size={16} className="mr-1 shrink-0 text-default-500" />}
-                value={queryFilter}
-                onValueChange={setQueryFilter}
-              />
-              <Select
-                aria-label="筛选岗位来源"
-                size="sm"
-                variant="bordered"
-                className="w-[120px] sm:w-40"
-                classNames={{ trigger: 'h-9 border-default-200', value: 'text-sm' }}
-                startContent={<SlidersHorizontal size={15} className="hidden shrink-0 text-default-500 sm:block" />}
-                selectedKeys={[sourceFilter]}
-                disallowEmptySelection
-                onSelectionChange={(keys) => {
-                  if (keys === 'all') return;
-                  setSourceFilter(ALL_JOB_SOURCES.find((src) => keys.has(src)) ?? 'ALL');
-                }}
-              >
-                {[
-                  { key: 'ALL', label: '全部来源' },
-                  ...ALL_JOB_SOURCES.map((source) => ({ key: source, label: JOB_SOURCE_LABELS[source] }))
-                ].map((opt) => (
-                  <SelectItem key={opt.key}>{opt.label}</SelectItem>
-                ))}
-              </Select>
-            </div>
-          </div>
-        )}
       </div>
 
       {actionError && (
@@ -363,37 +367,40 @@ export function JdMatchPage({
             ref={listRef}
             aria-label={tracked ? '已跟进岗位' : '岗位列表'}
             aria-busy={loading}
-            className={`overflow-hidden rounded-large border border-default-200 bg-white md:sticky md:top-[88px] ${showDetail ? 'hidden md:block' : ''}`}
+            className={`min-w-0 md:sticky md:top-[88px] ${showDetail ? 'hidden md:block' : ''}`}
           >
-            <div className="flex items-center justify-between border-b border-default-200 px-5 py-3 text-[13px] text-default-500">
-              <span>{tracked ? applications.length : recommendations.length} 个岗位</span>
-              {loading ? <Spinner size="sm" /> : <span>{tracked ? '投递进度' : '匹配度'}</span>}
-            </div>
-            <div className="divide-y divide-default-200/80 md:max-h-[calc(100dvh-155px)] md:overflow-y-auto">
-              {tracked ? applications.map((app) => (
-                <JobRow
-                  key={app.id}
-                  selected={app.id === applicationId}
-                  title={app.targetTitle}
-                  summary={app.organization}
-                  status={STAGE_PRESENTATION[app.stage].label}
-                  onClick={() => onViewChange({ applicationId: app.id, detailOpen: true })}
-                />
-              )) : recommendations.map((job) => (
-                <JobRow
-                  key={job.id}
-                  selected={job.id === selectedJob?.id}
-                  title={job.title}
-                  summary={[job.organization, cityName(job.city), job.salaryRange].filter(Boolean).join(' · ')}
-                  status={`${job.matchScore}%`}
-                  saved={job.alreadyTrackedApplicationId !== null}
-                  onClick={() => {
-                    setPoolId(job.id);
-                    onViewChange({ applicationId: null, detailOpen: true });
-                  }}
-                />
-              ))}
-            </div>
+            <Card shadow="sm">
+              <CardHeader className="justify-between px-5 text-small text-default-500">
+                <span>{tracked ? applications.length : recommendations.length} 个岗位</span>
+                {loading ? <Spinner size="sm" /> : <span>{tracked ? '投递进度' : '匹配度'}</span>}
+              </CardHeader>
+              <Divider />
+              <CardBody className="gap-1 p-2 md:max-h-[calc(100dvh-155px)]">
+                {tracked ? applications.map((app) => (
+                  <JobRow
+                    key={app.id}
+                    selected={app.id === applicationId}
+                    title={app.targetTitle}
+                    summary={app.organization}
+                    status={STAGE_PRESENTATION[app.stage].label}
+                    onClick={() => onViewChange({ applicationId: app.id, detailOpen: true })}
+                  />
+                )) : recommendations.map((job) => (
+                  <JobRow
+                    key={job.id}
+                    selected={job.id === selectedJob?.id}
+                    title={job.title}
+                    summary={[job.organization, cityName(job.city), job.salaryRange].filter(Boolean).join(' · ')}
+                    status={`${job.matchScore}%`}
+                    saved={job.alreadyTrackedApplicationId !== null}
+                    onClick={() => {
+                      setPoolId(job.id);
+                      onViewChange({ applicationId: null, detailOpen: true });
+                    }}
+                  />
+                ))}
+              </CardBody>
+            </Card>
           </section>
 
           <div className={`min-w-0 ${showDetail ? '' : 'hidden md:block'}`}>
@@ -410,54 +417,51 @@ export function JdMatchPage({
                 onTrackJob={onTrackJob}
               />
             ) : selectedJob && (
-              <article className="rounded-large border border-default-200 bg-white px-5 sm:px-8">
-                <div className="flex items-start justify-between gap-4 py-6 sm:py-8">
-                  <div className="min-w-0">
-                    <p className="mb-2 text-sm font-medium text-default-600">{selectedJob.organization}</p>
-                    <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{selectedJob.title}</h2>
-                    <div className="mt-3 text-sm leading-6 text-default-600">
-                      {cityName(selectedJob.city)} · {APPLICATION_TYPE_LABELS[selectedJob.applicationType]}
-                      {selectedJob.salaryRange && (
-                        <span className="block font-medium text-foreground sm:inline">
-                          <span className="hidden sm:inline"> · </span>{selectedJob.salaryRange}
-                        </span>
-                      )}
+              <Card as="article" shadow="sm">
+                <CardBody className="gap-6 p-5 sm:p-7">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{selectedJob.title}</h2>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-default-500">
+                        <span className="font-medium text-foreground">{selectedJob.organization}</span>
+                        <span className="flex items-center gap-1"><MapPin size={14} />{cityName(selectedJob.city)}</span>
+                        <span>{APPLICATION_TYPE_LABELS[selectedJob.applicationType]}</span>
+                        {selectedJob.salaryRange && <span className="font-medium text-primary">{selectedJob.salaryRange}</span>}
+                      </div>
                     </div>
+                    {selectedJob.alreadyTrackedApplicationId === null ? (
+                      <Button
+                        color="primary"
+                        variant="flat"
+                        isLoading={trackingPoolId === selectedJob.id}
+                        startContent={trackingPoolId !== selectedJob.id && <Bookmark size={16} />}
+                        onPress={() => void handleTrackPoolItem(selectedJob)}
+                      >
+                        加入看板并生成简历
+                      </Button>
+                    ) : (
+                      <Button color="primary" variant="flat" endContent={<ArrowRight size={16} />}
+                        onPress={() => onViewChange({ applicationId: selectedJob.alreadyTrackedApplicationId, detailOpen: true })}>
+                        查看定制简历
+                      </Button>
+                    )}
                   </div>
-                  <Score value={selectedJob.matchScore} />
-                </div>
-                <SkillSummary match={selectedJob} />
-                <div className="py-6">
-                  <h3 className="mb-3 font-semibold">岗位描述</h3>
-                  <p className="whitespace-pre-wrap text-[15px] leading-[1.9] text-default-700">{selectedJob.description}</p>
-                  <div className="mt-5 flex flex-wrap items-center gap-3 text-[13px] text-default-500">
+                  <SkillSummary match={selectedJob} />
+                  <Divider />
+                  <div>
+                    <h3 className="mb-3 font-semibold">岗位描述</h3>
+                    <p className="whitespace-pre-wrap text-[15px] leading-[1.9] text-default-600">{selectedJob.description}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-small text-default-500">
                     {selectedJob.sourceUrl ? (
-                      <Link isExternal href={selectedJob.sourceUrl} className="gap-1 text-[13px]">
+                      <Link isExternal href={selectedJob.sourceUrl} size="sm" className="gap-1">
                         {JOB_SOURCE_LABELS[selectedJob.source]} <ArrowUpRight size={14} />
                       </Link>
                     ) : JOB_SOURCE_LABELS[selectedJob.source]}
                     <span>{formatTimestamp(selectedJob.fetchedAt)} 同步</span>
                   </div>
-                </div>
-                <div className="sticky bottom-0 flex justify-end border-t border-default-200 bg-white py-4 sm:py-5">
-                  {selectedJob.alreadyTrackedApplicationId === null ? (
-                    <Button
-                      color="primary"
-                      className="w-full sm:w-auto"
-                      isLoading={trackingPoolId === selectedJob.id}
-                      startContent={trackingPoolId !== selectedJob.id && <Bookmark size={16} />}
-                      onPress={() => void handleTrackPoolItem(selectedJob)}
-                    >
-                      加入看板并生成简历
-                    </Button>
-                  ) : (
-                    <Button color="primary" className="w-full sm:w-auto" endContent={<ArrowRight size={16} />}
-                      onPress={() => onViewChange({ applicationId: selectedJob.alreadyTrackedApplicationId, detailOpen: true })}>
-                      查看定制简历
-                    </Button>
-                  )}
-                </div>
-              </article>
+                </CardBody>
+              </Card>
             )}
           </div>
         </div>
@@ -483,7 +487,6 @@ export function JdMatchPage({
                   <Select
                     label="投递类型"
                     labelPlacement="outside"
-                    variant="bordered"
                     selectedKeys={[applicationType]}
                     onSelectionChange={(keys) => {
                       if (keys === 'all') {
@@ -504,7 +507,6 @@ export function JdMatchPage({
                   <Select
                     label="初始状态"
                     labelPlacement="outside"
-                    variant="bordered"
                     selectedKeys={[initialStage]}
                     onSelectionChange={(keys) => {
                       if (keys === 'all') {
@@ -528,7 +530,6 @@ export function JdMatchPage({
                     isRequired
                     label="岗位或项目名称"
                     labelPlacement="outside"
-                    variant="bordered"
                     placeholder="Java 后端开发实习生"
                     value={targetTitle}
                     onValueChange={setTargetTitle}
@@ -537,7 +538,6 @@ export function JdMatchPage({
                     isRequired
                     label="公司或院校"
                     labelPlacement="outside"
-                    variant="bordered"
                     placeholder="公司或学校名称"
                     value={organization}
                     onValueChange={setOrganization}
@@ -548,7 +548,6 @@ export function JdMatchPage({
                   type="number"
                   label="简历选用经历数（1–10）"
                   labelPlacement="outside"
-                  variant="bordered"
                   value={topNText}
                   onValueChange={setTopNText}
                 />
@@ -557,7 +556,6 @@ export function JdMatchPage({
                   isRequired
                   label="岗位描述或招生要求"
                   labelPlacement="outside"
-                  variant="bordered"
                   minRows={7}
                   description={`至少 20 字 · ${countCodePoints(description)} / 20,000`}
                   placeholder="粘贴岗位要求或申研条件..."
@@ -602,57 +600,55 @@ interface JobRowProps {
 
 function JobRow({ selected, title, summary, status, saved, onClick }: JobRowProps) {
   return (
-    <button
-      onClick={onClick}
+    <Card
+      isPressable
+      shadow="none"
+      onPress={onClick}
       aria-current={selected}
-      className="flex w-full scroll-mt-28 items-start justify-between gap-3 px-5 py-[18px] text-left transition-colors hover:bg-default-50 md:aria-[current=true]:bg-primary-50 md:aria-[current=true]:shadow-[inset_3px_0_0_#14604d]"
+      className={`w-full shrink-0 scroll-mt-28 ${selected ? 'md:bg-primary-50' : ''}`}
     >
-      <span className="min-w-0">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-[15px] font-semibold">{title}</span>
-          {saved && <Bookmark size={13} aria-label="已跟进" fill="currentColor" className="shrink-0 text-primary" />}
-        </span>
-        <span className="mt-1.5 block truncate text-[13px] text-default-500">{summary}</span>
-      </span>
-      <span className="shrink-0 text-sm font-semibold leading-[22px] text-primary">{status}</span>
-    </button>
-  );
-}
-
-function Score({ value }: { readonly value: number }) {
-  return (
-    <div className="flex shrink-0 flex-col items-center gap-1">
-      <CircularProgress
-        aria-label="匹配度"
-        value={value}
-        showValueLabel
-        strokeWidth={2.5}
-        classNames={{ svg: 'h-16 w-16 sm:h-[76px] sm:w-[76px]', value: 'text-lg font-semibold text-primary', track: 'stroke-primary-100' }}
-      />
-      <span className="text-xs text-default-500">匹配度</span>
-    </div>
+      <CardBody className="flex-row items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-[15px] font-semibold">{title}</span>
+            {saved && <Bookmark size={14} aria-label="已跟进" fill="currentColor" className="shrink-0 text-primary" />}
+          </div>
+          <p className="mt-1 truncate text-small text-default-500">{summary}</p>
+        </div>
+        <Chip size="sm" variant="flat" color={selected ? 'primary' : 'default'}>{status}</Chip>
+      </CardBody>
+    </Card>
   );
 }
 
 function SkillSummary({ match }: { readonly match: JobPoolRecommendationResponse | MatchReportResponse }) {
   return (
-    <dl className="space-y-3 border-y border-default-200 py-5 text-sm">
-      {[
-        { label: '已匹配', items: match.matchedSkills, color: 'bg-primary-50 text-primary' },
-        { label: '待补充', items: match.missingSkills, color: 'bg-[#fcf3e5] text-[#905720]' }
-      ].map(({ label, items, color }) => (
-        <div key={label} className="flex items-start gap-4 sm:gap-6">
-          <dt className="shrink-0 py-1 text-default-500">{label}</dt>
-          <dd className="flex flex-wrap gap-2">
-            {items.length === 0 ? <span className="py-1">—</span> : items.map((skill) => (
-              <span key={skill} className={`rounded-md px-2.5 py-1 text-[13px] font-medium ${color}`}>
-                {skill}
-              </span>
-            ))}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="space-y-4">
+      <Progress label="岗位匹配度" showValueLabel value={match.matchScore} size="sm" color="primary" />
+      <dl className="space-y-3 text-sm">
+        <SkillRow label="已匹配" skills={match.matchedSkills} color="primary" />
+        <SkillRow label="待补充" skills={match.missingSkills} color="warning" />
+      </dl>
+    </div>
+  );
+}
+
+interface SkillRowProps {
+  readonly label: string;
+  readonly skills: readonly string[];
+  readonly color: 'primary' | 'warning';
+}
+
+function SkillRow({ label, skills, color }: SkillRowProps) {
+  return (
+    <div className="flex items-start gap-5">
+      <dt className="shrink-0 leading-6 text-default-500">{label}</dt>
+      <dd className="flex flex-wrap gap-2">
+        {skills.length === 0 ? '—' : skills.map((skill) => (
+          <Chip key={skill} variant="flat" color={color} size="sm">{skill}</Chip>
+        ))}
+      </dd>
+    </div>
   );
 }
 
@@ -707,7 +703,7 @@ function MatchReport({ application, experiences, refreshToken, onOpenInPipeline,
   };
 
   return (
-    <article className="rounded-large border border-default-200 bg-white p-5 sm:p-8">
+    <Card as="article" shadow="sm" className="p-5 sm:p-7">
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-sm text-default-600">
@@ -719,14 +715,12 @@ function MatchReport({ application, experiences, refreshToken, onOpenInPipeline,
             查看投递进度 <ArrowRight size={14} />
           </button>
         </div>
-        {report && <Score value={report.matchScore} />}
       </div>
       <div className="my-5 flex flex-wrap items-center gap-2">
         <Select
           aria-label="精选经历段数"
           className="w-40"
           size="sm"
-          variant="bordered"
           disallowEmptySelection
           selectedKeys={[topN]}
           onChange={(event) => setTopN(event.target.value)}
@@ -735,7 +729,7 @@ function MatchReport({ application, experiences, refreshToken, onOpenInPipeline,
             <SelectItem key={String(i + 1)}>{`选用 ${i + 1} 段经历`}</SelectItem>
           ))}
         </Select>
-        <Button size="sm" variant="bordered" isLoading={rerunning} onPress={() => void rematch()}>
+        <Button size="sm" variant="flat" isLoading={rerunning} onPress={() => void rematch()}>
           重新匹配
         </Button>
       </div>
@@ -754,7 +748,7 @@ function MatchReport({ application, experiences, refreshToken, onOpenInPipeline,
           <div className="my-5 flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-semibold">定制简历</h3>
             <div className="flex gap-2">
-              <Button size="sm" variant="bordered" startContent={copied ? <Check size={14} /> : <Copy size={14} />}
+              <Button size="sm" variant="flat" startContent={copied ? <Check size={14} /> : <Copy size={14} />}
                 onPress={() => void copyMarkdown(report.tailoredResumeMarkdown)}>
                 {copied ? '已复制' : '复制'}
               </Button>
@@ -767,7 +761,7 @@ function MatchReport({ application, experiences, refreshToken, onOpenInPipeline,
           <ResumePreview markdown={report.tailoredResumeMarkdown} />
         </>
       )}
-    </article>
+    </Card>
   );
 }
 

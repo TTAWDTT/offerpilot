@@ -131,7 +131,6 @@ export function ResumeImportModal({
                   <Input
                     label="来源备注"
                     labelPlacement="outside"
-                    variant="bordered"
                     placeholder="选填，例如：2026 秋招简历"
                     maxLength={120}
                     value={resumeLabel}
@@ -141,7 +140,6 @@ export function ResumeImportModal({
                     isRequired
                     label="简历正文"
                     labelPlacement="outside"
-                    variant="bordered"
                     minRows={9}
                     description={`至少 20 字 · ${countCodePoints(resumeText)} / 30,000`}
                     placeholder="粘贴简历正文"

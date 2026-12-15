@@ -3,10 +3,18 @@ import {
   Accordion,
   AccordionItem,
   Button,
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  Chip,
+  Divider,
   Input,
   Select,
   SelectItem,
   Spinner,
+  Tab,
+  Tabs,
   Textarea
 } from '@heroui/react';
 import { ArrowUpRight, BookOpen, NotebookPen, Trash2 } from 'lucide-react';
@@ -55,6 +63,10 @@ interface NoteDraft {
 }
 
 const EMPTY_DRAFT: NoteDraft = { roundName: '', notes: '', weakTopics: '', selfRating: '' };
+
+function stageColor(stage: ApplicationStage) {
+  return stage === 'OFFER' ? 'primary' : STAGE_PRESENTATION[stage].chipColor;
+}
 
 export function PipelinePrepPage({
   applications,
@@ -154,76 +166,88 @@ export function PipelinePrepPage({
         <EmptyState title="还没有投递记录" action="浏览岗位" onAction={onBrowseJobs} />
       ) : (
         <>
-          <div className="flex justify-between overflow-x-auto sm:hidden [&_button]:px-2" role="group" aria-label="选择投递阶段">
-            {ALL_STAGES.map((stage) => {
-              const first = applications.find((app) => app.stage === stage);
-              return first && (
-                <button key={stage} aria-pressed={stage === selected.stage} className="filter-option"
-                  onClick={() => onSelectApplication(first.id)}>
-                  {STAGE_PRESENTATION[stage].shortLabel}
-                </button>
-              );
-            })}
-          </div>
+          <Tabs
+            aria-label="选择投递阶段"
+            fullWidth
+            className="sm:hidden"
+            classNames={{ tabList: 'gap-0', tab: 'px-0' }}
+            size="sm"
+            selectedKey={selected.stage}
+            onSelectionChange={(key) => {
+              const first = applications.find((app) => app.stage === key);
+              if (first) onSelectApplication(first.id);
+            }}
+          >
+            {ALL_STAGES.filter((stage) => applications.some((app) => app.stage === stage)).map((stage) => (
+              <Tab key={stage} title={STAGE_PRESENTATION[stage].shortLabel} />
+            ))}
+          </Tabs>
+
           <div
             aria-label="投递阶段"
-            className="grid max-h-60 grid-cols-1 gap-3 overflow-auto sm:max-h-96 sm:snap-x sm:auto-cols-[minmax(10rem,1fr)] sm:grid-flow-col sm:grid-cols-none xl:auto-cols-fr"
+            className="grid max-h-64 grid-cols-1 gap-3 overflow-auto p-1 pb-3 sm:max-h-96 sm:snap-x sm:auto-cols-[minmax(10rem,1fr)] sm:grid-flow-col sm:grid-cols-none xl:auto-cols-fr"
           >
             {ALL_STAGES.map((stage) => {
               const items = applications.filter((app) => app.stage === stage);
               return (
                 <section
                   key={stage}
-                  className={`min-w-0 snap-start space-y-2 ${!items.length ? 'hidden xl:block' : stage !== selected.stage ? 'hidden sm:block' : ''}`}
+                  className={`min-w-0 snap-start space-y-3 ${!items.length ? 'hidden xl:block' : stage !== selected.stage ? 'hidden sm:block' : ''}`}
                 >
-                  <h2 className="hidden items-center justify-between gap-2 px-1 pb-1 text-sm font-medium sm:flex">
-                    {STAGE_PRESENTATION[stage].shortLabel}
-                    <span className="text-xs tabular-nums text-default-500">{items.length}</span>
+                  <h2 className="hidden items-center justify-between gap-2 pr-1 sm:flex">
+                    <Chip size="sm" variant="flat" color={stageColor(stage)}>
+                      {STAGE_PRESENTATION[stage].shortLabel}
+                    </Chip>
+                    <span className="text-small tabular-nums text-default-500">{items.length}</span>
                   </h2>
-                  {items.length === 0 && <div className="border-t border-dashed border-default-200" />}
                   {items.map((app) => {
                     const current = app.id === selected.id;
                     return (
-                      <div
+                      <Card
                         key={app.id}
                         ref={current ? selectedCard : null}
-                        className={`flex items-center rounded-lg border transition-colors sm:block ${
-                          current
-                            ? 'border-primary bg-primary/5'
-                            : 'border-default-200 bg-content1 hover:border-default-400'
-                        }`}
+                        shadow="sm"
+                        className={`flex-row items-center sm:flex-col sm:items-stretch ${current ? 'ring-2 ring-primary' : ''}`}
                       >
-                        <button
-                          type="button"
+                        <CardBody
+                          as="button"
                           aria-pressed={current}
                           onClick={() => onSelectApplication(app.id)}
-                          className="block min-w-0 flex-1 rounded-lg p-3 sm:w-full text-left focus-visible:outline-primary"
+                          className="min-w-0 gap-1 text-left"
                         >
-                          <span className="block truncate text-sm font-semibold">{app.organization}</span>
-                          <span className="mt-1 line-clamp-2 sm:h-10 break-words text-sm leading-5 text-default-600">
+                          <span className="truncate text-small font-semibold">{app.organization}</span>
+                          <span className="line-clamp-2 text-small leading-5 text-default-600 sm:h-10">
                             {app.targetTitle}
                           </span>
                           {app.latestMatchScore !== null && (
-                            <span className="mt-2 flex flex-wrap items-baseline gap-x-2 text-xs">
+                            <span className="mt-1 flex flex-wrap items-baseline gap-x-2 text-tiny">
                               <span className="font-medium tabular-nums text-primary">{app.latestMatchScore}% 匹配</span>
                               {app.latestMatchAiMode && (
                                 <span className="text-default-500">{formatAiModeLabel(app.latestMatchAiMode)}</span>
                               )}
                             </span>
                           )}
-                        </button>
-                        <div className="flex items-center gap-1.5 sm:border-t border-default-200/70 px-2 py-1 text-xs text-default-500">
+                          {(app.prepPackCount > 0 || app.noteCount > 0) && (
+                            <span className="mt-1 flex items-center gap-3 text-tiny text-default-500">
+                              {app.prepPackCount > 0 && (
+                                <span className="flex items-center gap-1" title="练习题组">
+                                  <BookOpen size={13} />{app.prepPackCount}
+                                </span>
+                              )}
+                              {app.noteCount > 0 && (
+                                <span className="flex items-center gap-1" title="面试复盘">
+                                  <NotebookPen size={13} />{app.noteCount}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </CardBody>
+                        <CardFooter className="w-32 shrink-0 sm:w-full sm:pt-0">
                           <Select
                             aria-label={`调整 ${app.targetTitle} 阶段`}
                             size="sm"
-                            variant="flat"
-                            classNames={{
-                              base: 'mr-auto w-[4.5rem] shrink-0',
-                              trigger: '!bg-transparent px-1 shadow-none',
-                              selectorIcon: 'right-1'
-                            }}
                             popoverProps={{ style: { minWidth: 128 } }}
-                            renderValue={() => '移至'}
+                            renderValue={() => '调整阶段'}
                             isLoading={movingId === app.id}
                             isDisabled={movingId === app.id}
                             disallowEmptySelection
@@ -239,18 +263,8 @@ export function PipelinePrepPage({
                               <SelectItem key={option}>{STAGE_PRESENTATION[option].label}</SelectItem>
                             ))}
                           </Select>
-                          {app.prepPackCount > 0 && (
-                            <span className="hidden items-center gap-1 sm:flex" title="练习题组">
-                              <BookOpen size={13} />{app.prepPackCount}
-                            </span>
-                          )}
-                          {app.noteCount > 0 && (
-                            <span className="hidden items-center gap-1 sm:flex" title="面试复盘">
-                              <NotebookPen size={13} />{app.noteCount}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                        </CardFooter>
+                      </Card>
                     );
                   })}
                 </section>
@@ -345,16 +359,21 @@ function ApplicationDetails({
   };
 
   return (
-    <section className="min-w-0 rounded-xl border border-default-200 bg-content1 [overflow-wrap:anywhere]">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-default-200 p-4 sm:px-6 sm:py-5">
+    <Card as="section" shadow="sm">
+      <CardHeader className="flex-wrap justify-between gap-3 p-4 sm:px-6 sm:py-5">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold">{application.targetTitle}</h2>
-          <p className="mt-1 text-sm text-default-500">
-            {application.organization} · {APPLICATION_TYPE_LABELS[application.applicationType]} · {STAGE_PRESENTATION[application.stage].label}
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold">{application.targetTitle}</h2>
+            <Chip size="sm" variant="flat" color={stageColor(application.stage)}>
+              {STAGE_PRESENTATION[application.stage].label}
+            </Chip>
+          </div>
+          <p className="mt-1 text-small text-default-500">
+            {application.organization} · {APPLICATION_TYPE_LABELS[application.applicationType]}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="bordered" endContent={<ArrowUpRight size={15} />} onPress={onOpenInMatch}>
+          <Button size="sm" variant="flat" color="primary" endContent={<ArrowUpRight size={15} />} onPress={onOpenInMatch}>
             查看定制简历
           </Button>
           <Button
@@ -362,13 +381,14 @@ function ApplicationDetails({
             aria-label="删除投递记录"
             size="sm"
             variant="light"
-            className="text-default-500 hover:text-danger"
+            color="danger"
             onPress={onDelete}
           >
             <Trash2 size={16} />
           </Button>
         </div>
-      </header>
+      </CardHeader>
+      <Divider />
       {detailError ? (
         <EmptyState title="暂时无法加载岗位详情" action="重试" onAction={onDataChanged} />
       ) : !detail ? (
@@ -376,14 +396,16 @@ function ApplicationDetails({
           <Spinner size="sm" aria-label="正在加载岗位详情" />
         </div>
       ) : (
-        <div className="grid divide-y divide-default-200 lg:grid-cols-[1.35fr_1fr] lg:divide-x lg:divide-y-0">
-          <div className="min-w-0 space-y-6 p-4 sm:p-6">
+        <CardBody className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[1.35fr_1fr] lg:gap-10">
+          <div className="min-w-0 space-y-6">
             <div>
               <h3 className="text-base font-semibold">进度记录</h3>
               <ol className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
                 {detail.stageHistory.map((entry) => (
-                  <li key={entry.id} className="border-l-2 border-primary/40 pl-2">
-                    <p className="text-sm font-medium">{STAGE_PRESENTATION[entry.toStage].label}</p>
+                  <li key={entry.id} className="flex flex-col items-start gap-1">
+                    <Chip size="sm" variant="dot" color={stageColor(entry.toStage)}>
+                      {STAGE_PRESENTATION[entry.toStage].label}
+                    </Chip>
                     <time className="text-xs text-default-500" dateTime={entry.changedAt}>
                       {formatTimestamp(entry.changedAt)}
                     </time>
@@ -414,14 +436,13 @@ function ApplicationDetails({
                       {formatTimestamp(pack.generatedAt)}
                     </time>
                   </div>
-                  <Accordion className="px-0" selectionMode="multiple">
+                  <Accordion selectionMode="multiple">
                     {pack.questions.map((question, index) => (
                       <AccordionItem
                         key={index}
                         aria-label={question.question}
                         title={`${index + 1}. ${question.question}`}
                         subtitle={question.focusTopic}
-                        classNames={{ title: 'text-sm font-medium', subtitle: 'mt-1 text-xs text-default-500' }}
                       >
                         <div className="space-y-2 pb-2 text-sm leading-6 text-default-600">
                           <p><strong className="mr-2 text-foreground">考察点</strong>{question.rationale}</p>
@@ -434,7 +455,7 @@ function ApplicationDetails({
               ))
             )}
           </div>
-          <div className="min-w-0 p-4 sm:p-6">
+          <div className="min-w-0">
             <h3 className="text-base font-semibold">面试复盘</h3>
             <form
               className="mt-4 space-y-3"
@@ -447,14 +468,12 @@ function ApplicationDetails({
                 <Input
                   isRequired
                   aria-label="面试轮次"
-                  variant="bordered"
                   placeholder="面试轮次"
                   value={draft.roundName}
                   onValueChange={(roundName) => onDraftChange({ ...draft, roundName })}
                 />
                 <Select
                   aria-label="面试自评"
-                  variant="bordered"
                   placeholder="自评"
                   selectedKeys={draft.selfRating ? [draft.selfRating] : []}
                   onChange={(event) => onDraftChange({ ...draft, selfRating: event.target.value })}
@@ -467,7 +486,6 @@ function ApplicationDetails({
               <Textarea
                 isRequired
                 aria-label="复盘内容"
-                variant="bordered"
                 minRows={4}
                 placeholder="遇到哪些问题？下次准备怎么答？"
                 value={draft.notes}
@@ -475,13 +493,12 @@ function ApplicationDetails({
               />
               <Input
                 aria-label="薄弱知识点"
-                variant="bordered"
                 placeholder="薄弱知识点，用逗号分隔"
                 value={draft.weakTopics}
                 onValueChange={(weakTopics) => onDraftChange({ ...draft, weakTopics })}
               />
               {noteError && <AlertBanner tone="error" message={noteError} />}
-              <Button size="sm" type="submit" color="primary" isLoading={savingNote}>
+              <Button type="submit" color="primary" isLoading={savingNote}>
                 保存复盘
               </Button>
             </form>
@@ -501,8 +518,8 @@ function ApplicationDetails({
               </article>
             ))}
           </div>
-        </div>
+        </CardBody>
       )}
-    </section>
+    </Card>
   );
 }

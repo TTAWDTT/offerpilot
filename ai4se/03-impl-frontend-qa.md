@@ -87,3 +87,13 @@ The reviewer found the Chinese HeroUI version in `2466d20` too generic. That rev
 - `./backend/mvnw -f backend/pom.xml test` passed 4 scaffold smoke tests with 0 failures, 0 errors and 0 skipped.
 - Browser checks used the production frontend on loopback and temporary API responses outside the repository. The four pages fit 320, 360, 390, 768, 1024, 1280 and 1440 px widths without document overflow, nested buttons or JavaScript errors. At 360 and 1280 px the checks covered filtering, draft retention, profile changes, job tracking, rematching, Markdown copy and download, stage changes, per-application note isolation, PDF rejection, text submission and cancellation of destructive actions. A separate disconnected run verified retry on all four pages before switching to isolated empty-workspace responses.
 - `git diff --check` returned no whitespace errors. The preview records and browser probes remain local to the review session. Live controller, JMS and model integration still require the other members' implementations.
+
+### Exchange 9. Restoring the native HeroUI design
+
+The reviewer rejected the green theme in `aef52e9` and requested HeroUI's original visual treatment. We removed the global color, radius, border, shadow and control overrides. The existing HeroUI theme now supplies the controls and their interaction states. A generated blue paper airplane illustrates the search area. The image is bundled locally and has no text or controls embedded in it.
+
+A narrow-window check found that the city selection highlight could retain its desktop width after resizing. HeroUI's full-width tabs now distribute available space across the filters. The split job view, per-application drafts and async completion behavior from the previous revision remain in place.
+
+- `npm --prefix frontend run build` passed TypeScript and production bundling. The hero image is 249.54 kB. Vite still reports a chunk-size warning for the 948.75 kB entry (269.10 kB gzip).
+- Browser checks on the production build covered all four pages at 320, 360, 390, 768, 1024, 1280 and 1440 px without document overflow or script errors. At 360 and 1280 px the filter, draft, profile, stage, rematch, Markdown, import validation and cancellation checks passed using temporary API fixtures outside the product. A fresh load of the local preview confirmed the new layout in the review panel.
+- `git diff --check` passed. No backend, shared schema, build configuration or dependency changes were needed.

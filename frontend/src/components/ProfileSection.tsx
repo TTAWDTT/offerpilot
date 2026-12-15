@@ -103,7 +103,7 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
         <DrawerHeader>个人档案</DrawerHeader>
         <DrawerBody className="gap-6 py-5">
           <div className="flex items-center gap-4">
-            <Avatar name={initialsForName(profile.fullName)} className="h-14 w-14 shrink-0 bg-primary-100 text-xl font-medium text-primary" />
+            <Avatar name={initialsForName(profile.fullName)} size="lg" color="primary" isBordered />
             <div>
               <h2 className="text-2xl font-semibold">{profile.fullName}</h2>
               <p className="mt-1 text-sm text-default-500">{school.filter(Boolean).join(' · ')}</p>
@@ -162,7 +162,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
           isRequired
           label="姓名"
           labelPlacement="outside"
-          variant="bordered"
           placeholder="你的姓名"
           value={fullName}
           onValueChange={setFullName}
@@ -172,7 +171,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
           <Input
             label="学校"
             labelPlacement="outside"
-            variant="bordered"
             placeholder="同济大学"
             value={university}
             onValueChange={setUniversity}
@@ -180,7 +178,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
           <Input
             label="专业"
             labelPlacement="outside"
-            variant="bordered"
             placeholder="计算机科学与技术"
             value={major}
             onValueChange={setMajor}
@@ -192,7 +189,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
             type="number"
             label="毕业年份"
             labelPlacement="outside"
-            variant="bordered"
             placeholder="2027"
             value={graduationYear}
             onValueChange={setGraduationYear}
@@ -200,7 +196,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
           <Input
             label="意向城市"
             labelPlacement="outside"
-            variant="bordered"
             placeholder="上海，杭州，北京"
             value={targetCitiesText}
             onValueChange={setTargetCitiesText}
@@ -210,7 +205,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
         <Input
           label="目标方向"
           labelPlacement="outside"
-          variant="bordered"
           placeholder="Java 后端，分布式系统，AI 基础设施"
           value={targetRolesText}
           onValueChange={setTargetRolesText}
@@ -219,7 +213,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
         <Textarea
           label="自我介绍"
           labelPlacement="outside"
-          variant="bordered"
           minRows={3}
           description={`${countCodePoints(selfIntroduction)} / 1,500`}
           placeholder="你的技术方向、代表项目与求职目标"
@@ -230,7 +223,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
         <Input
           label="核心技能"
           labelPlacement="outside"
-          variant="bordered"
           placeholder="Java 21，Spring Boot，PostgreSQL，Redis，Docker"
           value={coreSkillsText}
           onValueChange={setCoreSkillsText}
@@ -239,7 +231,6 @@ function ProfileContent({ profile, applications, experienceCount, onClose, onPro
         <Textarea
           label="个人主页或 GitHub 链接"
           labelPlacement="outside"
-          variant="bordered"
           minRows={2}
           placeholder="每行一个链接，最多 5 个"
           value={linksText}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Avatar, Button, Tab, Tabs } from '@heroui/react';
+import { Avatar, Button, Navbar, NavbarBrand, NavbarContent, NavbarItem, Tab, Tabs } from '@heroui/react';
 import { ChevronDown, Upload, UserRound } from 'lucide-react';
 import {
   getStudentProfile,
@@ -10,7 +10,6 @@ import {
 } from './api/client';
 import type { ApplicationSummaryResponse, ExperienceCardResponse, StudentProfileResponse } from './api/types';
 import { AlertBanner } from './components/AlertBanner';
-import { PaperPlane } from './components/EmptyState';
 import { JobStatusStrip } from './components/JobStatusStrip';
 import { ProfileDrawer } from './components/ProfileSection';
 import { ResumeImportModal } from './components/ResumeImportModal';
@@ -109,64 +108,69 @@ export default function App() {
     }
   };
 
+  const navigation = (
+    <Tabs
+      aria-label="主导航"
+      color="primary"
+      radius="full"
+      selectedKey={activeTab}
+      onSelectionChange={(key) => {
+        const tab = ALL_TABS.find((page) => page === key);
+        if (tab) navigate(tab);
+      }}
+      classNames={{ tab: 'max-sm:px-2' }}
+    >
+      <Tab key="match" title="岗位推荐" />
+      <Tab key="experiences" title="经历库" />
+      <Tab key="pipeline" title="投递看板" />
+      <Tab key="analytics" title="数据复盘" />
+    </Tabs>
+  );
+
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 border-b border-default-200 bg-white">
-        <div className="workspace flex flex-wrap items-center justify-between md:grid md:h-[68px] md:grid-cols-[1fr_auto_1fr]">
-          <button onClick={browseJobs} className="brand flex h-14 w-fit items-center gap-2">
-            <span className="h-8 w-8"><PaperPlane /></span>OfferPilot
+    <div className="flex min-h-dvh flex-col bg-default-50 text-foreground">
+      <Navbar maxWidth="full" classNames={{ wrapper: 'workspace px-0' }}>
+        <NavbarBrand>
+          <button type="button" onClick={browseJobs} className="brand flex items-center gap-2">
+            <span className="h-8 w-8">
+              <svg aria-hidden="true" viewBox="0 0 36 36" fill="none">
+                <path d="M1 15 35 3 22 32l-7-11Z" fill="#006fee" />
+                <path d="M1 15 35 3 11 19Z" fill="#4ca9ff" />
+                <path d="M11 19 35 3 15 21 11 30Z" fill="#003995" />
+                <path d="M11 30 15 21l3 5Z" fill="#0055bd" />
+              </svg>
+            </span>
+            OfferPilot
           </button>
-          <Tabs
-            aria-label="主导航"
-            selectedKey={activeTab}
-            onSelectionChange={(key) => {
-              const tab = ALL_TABS.find((page) => page === key);
-              if (tab) navigate(tab);
-            }}
-            variant="underlined"
-            color="primary"
-            classNames={{
-              base: 'order-last w-full md:order-none',
-              tabList: 'w-full gap-0 p-0 md:gap-7 lg:gap-10',
-              tab: 'h-11 px-0 md:h-[68px] md:w-auto',
-              cursor: 'w-full rounded-none',
-              tabContent: 'text-sm text-default-600 group-data-[selected=true]:font-semibold md:text-[15px]'
-            }}
-          >
-            <Tab key="match" title="岗位推荐" />
-            <Tab key="experiences" title="经历库" />
-            <Tab key="pipeline" title="投递看板" />
-            <Tab key="analytics" title="数据复盘" />
-          </Tabs>
-          <div className="flex items-center justify-end gap-2 lg:gap-4">
-            <Button
-              variant="light"
-              className="h-9 min-w-0 gap-1.5 px-2 text-sm text-default-700"
-              startContent={<Upload size={16} />}
-              onPress={() => setImportModalOpen(true)}
-            >
+        </NavbarBrand>
+        <NavbarContent justify="center" className="hidden md:flex">
+          <NavbarItem>{navigation}</NavbarItem>
+        </NavbarContent>
+        <NavbarContent justify="end" className="gap-1 sm:gap-3">
+          <NavbarItem>
+            <Button color="primary" variant="flat" size="sm" startContent={<Upload size={15} />}
+              onPress={() => setImportModalOpen(true)}>
               导入简历
             </Button>
-            <Button
-              aria-label="个人档案"
-              variant="light"
-              className="min-w-0 gap-2 px-0.5"
-              onPress={() => setProfileDrawerOpen(true)}
-            >
+          </NavbarItem>
+          <NavbarItem>
+            <Button aria-label="个人档案" variant="light" radius="full" className="min-w-0 px-1"
+              onPress={() => setProfileDrawerOpen(true)}>
               <Avatar
                 size="sm"
-                className="bg-primary-100 text-xs font-semibold text-primary"
+                color="primary"
                 name={profile?.fullName ? initialsForName(profile.fullName) : undefined}
                 icon={<UserRound size={17} />}
               />
               <span className="hidden max-w-24 truncate lg:block">{profile?.fullName || '个人档案'}</span>
               <ChevronDown className="hidden text-default-500 lg:block" size={14} />
             </Button>
-          </div>
-        </div>
-      </header>
+          </NavbarItem>
+        </NavbarContent>
+      </Navbar>
+      <div className="flex justify-center bg-background pb-3 md:hidden">{navigation}</div>
 
-      <main key={workspaceKey} className="workspace flex-1 space-y-5 py-6 sm:py-9">
+      <main key={workspaceKey} className="workspace flex-1 space-y-5 py-4 sm:py-7">
         {banner && (
           <AlertBanner tone={banner.tone} message={banner.message} onDismiss={() => setBanner(null)} />
         )}

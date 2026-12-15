@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import {
   Button,
+  Card,
+  CardBody,
+  Chip,
   Drawer,
   DrawerBody,
   DrawerContent,
@@ -10,6 +13,8 @@ import {
   Select,
   SelectItem,
   Spinner,
+  Tab,
+  Tabs,
   Textarea
 } from '@heroui/react';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
@@ -156,7 +161,6 @@ export function ExperienceLibraryPage({
         <h1 className="page-title">经历库</h1>
         <Button
           color="primary"
-          className="h-9 gap-1.5 px-3.5 sm:h-10"
           startContent={<Plus size={17} />}
           onPress={openCreateForm}
         >
@@ -164,24 +168,25 @@ export function ExperienceLibraryPage({
         </Button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex max-w-full gap-0.5 overflow-x-auto" role="group" aria-label="按经历类别筛选">
-          <button className="filter-option" aria-pressed={categoryFilter === 'ALL'} onClick={() => setCategoryFilter('ALL')}>
-            全部
-          </button>
+        <Tabs
+          aria-label="按经历类别筛选"
+          color="primary"
+          radius="full"
+          fullWidth
+          className="max-w-[360px]"
+          classNames={{ tabList: 'gap-0', tab: 'px-0' }}
+          selectedKey={categoryFilter}
+          onSelectionChange={(key) => setCategoryFilter(ALL_EXPERIENCE_CATEGORIES.find((item) => item === key) ?? 'ALL')}
+        >
+          <Tab key="ALL" title="全部" />
           {ALL_EXPERIENCE_CATEGORIES.map((category) => (
-            <button key={category} className="filter-option" aria-pressed={categoryFilter === category}
-              onClick={() => setCategoryFilter(category)}>
-              {CATEGORY_LABELS[category]}
-            </button>
+            <Tab key={category} title={CATEGORY_LABELS[category]} />
           ))}
-        </div>
+        </Tabs>
         <Input
           aria-label="按技能筛选"
-          size="sm"
-          variant="bordered"
           isClearable
           className="w-full sm:w-60"
-          classNames={{ inputWrapper: 'h-9 px-3 border-default-200', input: 'text-sm' }}
           placeholder="按技能筛选"
           startContent={<Search size={16} className="mr-1 shrink-0 text-default-500" />}
           value={skillFilter}
@@ -207,42 +212,44 @@ export function ExperienceLibraryPage({
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {cards.map((card) => (
-            <article key={card.id} className="flex min-w-0 flex-col rounded-large border border-default-200 bg-white p-5 sm:p-6">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
-                  <span className="font-semibold text-primary">{CATEGORY_LABELS[card.category]}</span>
-                  <span className="text-default-500">{[card.organization, card.timeframe].filter(Boolean).join(' · ')}</span>
+            <Card as="article" key={card.id} shadow="sm">
+              <CardBody className="p-5 sm:p-6">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
+                    <Chip color="primary" variant="flat" size="sm">{CATEGORY_LABELS[card.category]}</Chip>
+                    <span className="text-default-500">{[card.organization, card.timeframe].filter(Boolean).join(' · ')}</span>
+                  </div>
+                  <div className="-mr-1.5 flex shrink-0 text-default-500">
+                    <Button isIconOnly size="sm" variant="light" aria-label={`编辑 ${card.title}`}
+                      color="primary" onPress={() => openEditForm(card)}>
+                      <Pencil size={15} />
+                    </Button>
+                    <Button isIconOnly size="sm" variant="light" aria-label={`删除 ${card.title}`}
+                      color="danger" onPress={() => void handleDeleteCard(card)}>
+                      <Trash2 size={15} />
+                    </Button>
+                  </div>
                 </div>
-                <div className="-mr-1.5 flex shrink-0 text-default-500">
-                  <Button isIconOnly size="sm" variant="light" aria-label={`编辑 ${card.title}`}
-                    className="text-inherit hover:text-primary" onPress={() => openEditForm(card)}>
-                    <Pencil size={15} />
-                  </Button>
-                  <Button isIconOnly size="sm" variant="light" aria-label={`删除 ${card.title}`}
-                    className="text-inherit hover:text-danger" onPress={() => void handleDeleteCard(card)}>
-                    <Trash2 size={15} />
-                  </Button>
-                </div>
-              </div>
-              <h2 className="text-lg font-semibold">{card.title}</h2>
-              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-default-700">{card.summary}</p>
-              {card.highlights.length > 0 && (
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-default-600 marker:text-default-400">
-                  {card.highlights.map((bullet, idx) => <li key={idx}>{bullet}</li>)}
-                </ul>
-              )}
-              {card.skills.length > 0 && (
-                <div className="mt-auto flex flex-wrap gap-1.5 pt-5">
-                  {card.skills.map((tag) => (
-                    <button key={tag} className="rounded-md bg-default-100 px-2.5 py-1 text-[13px] text-default-600 hover:bg-primary-100 hover:text-primary"
-                      aria-pressed={skill === tag.toLowerCase()}
-                      onClick={() => setSkillFilter(skill === tag.toLowerCase() ? '' : tag)}>
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </article>
+                <h2 className="text-lg font-semibold">{card.title}</h2>
+                <p className="mt-2 whitespace-pre-line text-sm leading-6 text-default-700">{card.summary}</p>
+                {card.highlights.length > 0 && (
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-default-600 marker:text-default-400">
+                    {card.highlights.map((bullet, idx) => <li key={idx}>{bullet}</li>)}
+                  </ul>
+                )}
+                {card.skills.length > 0 && (
+                  <div className="mt-auto flex flex-wrap gap-1.5 pt-5">
+                    {card.skills.map((tag) => (
+                      <Button key={tag} radius="full" size="sm" variant="flat" color={skill === tag.toLowerCase() ? 'primary' : 'default'}
+                        aria-pressed={skill === tag.toLowerCase()}
+                        onPress={() => setSkillFilter(skill === tag.toLowerCase() ? '' : tag)}>
+                        {tag}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </CardBody>
+            </Card>
           ))}
         </div>
       )}
@@ -268,7 +275,6 @@ export function ExperienceLibraryPage({
                   <Select
                     label="类别"
                     labelPlacement="outside"
-                    variant="bordered"
                     selectedKeys={[form.category]}
                     onSelectionChange={(keys) => {
                       if (keys === 'all') {
@@ -290,7 +296,6 @@ export function ExperienceLibraryPage({
                     isRequired
                     label="标题"
                     labelPlacement="outside"
-                    variant="bordered"
                     placeholder="分布式订单与消息队列系统"
                     value={form.title}
                     onValueChange={(value) => setForm({ ...form, title: value })}
@@ -301,7 +306,6 @@ export function ExperienceLibraryPage({
                   <Input
                     label="机构 / 学校"
                     labelPlacement="outside"
-                    variant="bordered"
                     placeholder="同济大学 / 公司名称"
                     value={form.organization}
                     onValueChange={(value) => setForm({ ...form, organization: value })}
@@ -309,7 +313,6 @@ export function ExperienceLibraryPage({
                   <Input
                     label="时间段"
                     labelPlacement="outside"
-                    variant="bordered"
                     placeholder="2026.09 - 2026.12"
                     value={form.timeframe}
                     onValueChange={(value) => setForm({ ...form, timeframe: value })}
@@ -320,7 +323,6 @@ export function ExperienceLibraryPage({
                   isRequired
                   label="简介"
                   labelPlacement="outside"
-                  variant="bordered"
                   minRows={3}
                   placeholder="简述负责模块、技术方案与量化结果..."
                   value={form.summary}
@@ -330,7 +332,6 @@ export function ExperienceLibraryPage({
                 <Textarea
                   label="核心亮点"
                   labelPlacement="outside"
-                  variant="bordered"
                   minRows={3}
                   description="每行一条，最多 10 条"
                   placeholder="通过联合索引优化将 P95 查询延迟降低 40%"
@@ -341,7 +342,6 @@ export function ExperienceLibraryPage({
                 <Input
                   label="技能标签"
                   labelPlacement="outside"
-                  variant="bordered"
                   description="逗号分隔，最多 30 个"
                   placeholder="Java 21，Spring Boot，PostgreSQL，JMS，Docker"
                   value={form.skillsText}
