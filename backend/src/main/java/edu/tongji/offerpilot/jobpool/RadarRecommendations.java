@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class RadarRecommendations {
-	private static final int PAGE_SIZE = 20;
+	static final int PAGE_SIZE = 20;
 	private static final String WORKSPACE = ApplicationService.DEFAULT_WORKSPACE;
 	private static final ZoneId CHINA = ZoneId.of("Asia/Shanghai");
 	private static final Comparator<Rank> NEWEST = Comparator
@@ -86,8 +86,7 @@ class RadarRecommendations {
 				feed.syncing(), feed.error(), feed.checkedAt());
 	}
 
-	@Transactional
-	public CreateApplicationResponse track(long id) {
+	Job available(long id) {
 		Job job = refresh.feed(false).snapshot().jobs().get(id);
 		if (job == null) {
 			job = refresh.feed(true).snapshot().jobs().get(id);
@@ -95,7 +94,12 @@ class RadarRecommendations {
 		if (job == null || expired(job.posting(), LocalDate.now(CHINA))) {
 			throw new ResourceNotFoundException("This posting is no longer available.");
 		}
-		var p = job.posting();
+		return job;
+	}
+
+	@Transactional
+	public CreateApplicationResponse track(long id) {
+		var p = available(id).posting();
 		if (tracked().containsKey(p.id())) {
 			throw new VersionConflictException("This posting is already on the board.");
 		}
@@ -111,22 +115,29 @@ class RadarRecommendations {
 		return refresh.feed(false).snapshot().calendar().stream().filter(e -> !e.end().isBefore(today)).toList();
 	}
 
-	private Profile profile() {
+	Profile profile() {
 		Set<String> skills = new HashSet<>();
 		Set<String> cities = new HashSet<>();
 		List<String> roles = new ArrayList<>();
-		profiles.findById(WORKSPACE).ifPresent(p -> {
+		List<List<String>> evidence = new ArrayList<>();
+		var student = profiles.findById(WORKSPACE);
+		student.ifPresent(p -> {
 			skills.addAll(SkillExtractor.normalizeSkills(json.readStringList(p.getCoreSkillsJson())));
 			skills.addAll(SkillExtractor.extractSkills(p.getSelfIntroduction()));
 			json.readStringList(p.getTargetCitiesJson()).forEach(city -> cities.add(LiveFeedSupport.canonicalCity(city)));
 			json.readStringList(p.getTargetRolesJson()).forEach(role -> roles.add(role.toLowerCase(Locale.ROOT)));
 		});
 		for (var card : experiences.findByWorkspaceIdOrderByUpdatedAtDescIdDesc(WORKSPACE)) {
-			skills.addAll(SkillExtractor.normalizeSkills(json.readStringList(card.getSkillsJson())));
-			skills.addAll(SkillExtractor.extractSkills(card.getTitle() + " " + card.getSummary() + " "
-					+ String.join(" ", json.readStringList(card.getHighlightsJson()))));
+			var tags = SkillExtractor.normalizeSkills(json.readStringList(card.getSkillsJson()));
+			var extracted = SkillExtractor.extractSkills(card.getTitle() + " " + card.getSummary() + " "
+					+ String.join(" ", json.readStringList(card.getHighlightsJson())));
+			skills.addAll(tags);
+			skills.addAll(extracted);
+			if (!extracted.isEmpty() && evidence.size() < 6) {
+				evidence.add(extracted);
+			}
 		}
-		return new Profile(skills, cities, roles);
+		return new Profile(skills, cities, roles, evidence, student.map(p -> p.getFullName()).orElse(""));
 	}
 
 	private Map<String, Long> tracked() {
@@ -177,7 +188,8 @@ class RadarRecommendations {
 		}
 	}
 
-	private record Profile(Set<String> skills, Set<String> cities, List<String> roles) {
+	record Profile(Set<String> skills, Set<String> cities, List<String> roles,
+			List<List<String>> evidence, String name) {
 		Rank rank(Job job, boolean recent) {
 			boolean cityMatch = !cities.isEmpty() && !Collections.disjoint(cities, job.cities());
 			boolean roleMatch = false;
@@ -197,7 +209,7 @@ class RadarRecommendations {
 		}
 	}
 
-	private record Rank(Job job, int score, boolean cityMatched, boolean recent) {
+	record Rank(Job job, int score, boolean cityMatched, boolean recent) {
 		Posting posting() { return job.posting(); }
 
 		Row row(Profile profile, Long trackedId) {
