@@ -20,6 +20,15 @@ All personal identifiers and credentials are omitted.
 - **Accepted:** Code-point validation, trim normalization, case-insensitive skill dedup/filter, 201/204/400/404 responses, and OpenAPI annotations. No changes to shared packages.
 - **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml -Dtest=ExperienceCardControllerTest test` -> `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`.
 
+### Exchange 2: Application pipeline implementation (FR-03, FR-04)
+
+- **Prompt summary:** Port and implement application creation, list/detail/delete, optimistic-locked stage updates with idempotency and interview-prep auto-trigger, and interview retrospectives under `edu.tongji.offerpilot.application`, matching the OpenAPI schemas and shared `AsyncJobDispatcher` seam on the V2 baseline.
+- **AI proposal:** `ApplicationService` validates code-point bounds (`description` 20–20000, `topN` 1–10 default 3, trimmed title/organization ≤120), persists the application with `version = 0`, then dispatches `JD_MATCH` through the shared `AsyncJobDispatcher` (never touching Member B consumers). `PATCH /stage` compares the supplied `version` and throws `VersionConflictException` (HTTP 409 via shared handler), returns an idempotent HTTP 200 without history or JMS when `oldStage == newStage`, otherwise inserts a `stage_history` row, flushes the version bump, and calls `enqueueInterviewPrep` only when the new stage is `ONLINE_ASSESSMENT`, `INTERVIEW_1`, or `INTERVIEW_2`. `ApplicationMapper` builds summary/detail views and parses stored JSON columns with `JsonCodec`. `InterviewNoteService` validates and case-insensitively deduplicates `weakTopics`.
+- **Revision:** Confirmed compatibility with the V2 `AsyncJobDispatcher` (which added `enqueueJobFeedSync` for Member B); Member A continues to call only the JD match and interview prep methods. Verified on JDK 21 after local toolchain setup.
+- **Accepted:** All endpoints, optimistic-lock 409, idempotent stage no-op, three trigger stages (including `INTERVIEW_1 -> INTERVIEW_2`), notes validation/dedup, and 404/400 handling. `GET /api/applications/{id}/match` and `/interview-prep` remain Member B's endpoints.
+- **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml -Dtest=ApplicationControllerTest test` -> `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`.
+
 ## Related commit IDs
 
 - Branch base on `main`: `7471953`
+- Experience library module: `34306a4`
