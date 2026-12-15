@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   Accordion,
   AccordionItem,
@@ -12,6 +12,7 @@ import {
   Input,
   Select,
   SelectItem,
+  Skeleton,
   Spinner,
   Tab,
   Tabs,
@@ -26,11 +27,11 @@ import {
   updateApplicationStage
 } from '../api/client';
 import type {
-  ApplicationDetailResponse,
   ApplicationStage,
   ApplicationSummaryResponse
 } from '../api/types';
 import { AiModeBadge } from '../components/AiModeBadge';
+import { useApplicationData } from '../hooks/useApplicationData';
 import type { TrackJob } from '../hooks/useJobPoller';
 import { AlertBanner } from '../components/AlertBanner';
 import { EmptyState } from '../components/EmptyState';
@@ -144,7 +145,7 @@ export function PipelinePrepPage({
 
   return (
     <div className="min-w-0 space-y-5">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex min-h-10 items-center justify-between gap-3">
         <h1 className="page-title">投递看板</h1>
         {applications && applications.length > 0 && (
           <span className="text-sm tabular-nums text-default-500">共 {applications.length} 个岗位</span>
@@ -177,10 +178,11 @@ export function PipelinePrepPage({
       ) : (
         <>
           <Tabs
+            disableAnimation
             aria-label="选择投递阶段"
             fullWidth
             className="sm:hidden"
-            classNames={{ tabList: 'gap-0', tab: 'px-0' }}
+            classNames={{ tabList: 'gap-0', tab: 'px-0 data-[selected=true]:bg-background data-[selected=true]:shadow-small' }}
             size="sm"
             selectedKey={selected.stage}
             onSelectionChange={(key) => {
@@ -188,27 +190,28 @@ export function PipelinePrepPage({
               if (first) onSelectApplication(first.id);
             }}
           >
-            {ALL_STAGES.filter((stage) => applications.some((app) => app.stage === stage)).map((stage) => (
-              <Tab key={stage} title={STAGE_PRESENTATION[stage].shortLabel} />
+            {ALL_STAGES.map((stage) => (
+              <Tab
+                key={stage}
+                title={STAGE_PRESENTATION[stage].shortLabel}
+                isDisabled={!applications.some((app) => app.stage === stage)}
+              />
             ))}
           </Tabs>
 
           <div
             ref={boardRef}
             aria-label="投递阶段"
-            className="grid max-h-64 grid-cols-1 gap-3 overflow-auto p-1 pb-3 sm:max-h-96 sm:snap-x sm:auto-cols-[minmax(10rem,1fr)] sm:grid-flow-col sm:grid-cols-none xl:auto-cols-fr"
+            className={`grid grid-cols-1 gap-3 overflow-auto p-1 pb-3 sm:max-h-96 sm:auto-cols-[minmax(10rem,1fr)] sm:grid-flow-col sm:grid-cols-none xl:auto-cols-fr ${
+              applications.length > 1 ? 'max-sm:h-64' : ''
+            }`}
           >
             {ALL_STAGES.map((stage) => {
               const items = applications.filter((app) => app.stage === stage);
-              // Mobile stages share one grid cell so the tallest column sets a stable height.
               return (
                 <section
                   key={stage}
-                  className={`min-w-0 snap-start space-y-3 max-sm:col-start-1 max-sm:row-start-1 ${
-                    !items.length ? 'hidden xl:block' : stage !== selected.stage
-                      ? 'max-sm:invisible max-sm:max-h-60 max-sm:overflow-hidden'
-                      : ''
-                  }`}
+                  className={`min-w-0 space-y-3 ${stage !== selected.stage ? 'max-sm:hidden' : ''}`}
                 >
                   <h2 className="hidden items-center justify-between gap-2 pr-1 sm:flex">
                     <Chip size="sm" variant="flat" color={stageColor(stage)}>
@@ -322,35 +325,28 @@ function ApplicationDetails({
   onOpenInMatch,
   onDelete
 }: ApplicationDetailsProps) {
-  const [detail, setDetail] = useState<ApplicationDetailResponse | null>(null);
-  const [failedId, setFailedId] = useState<number | null>(null);
-  const pending = detail?.id !== application.id;
+  const result = useApplicationData(application.id, refreshToken, getApplicationDetail);
+  const detail = result?.data;
+  const panel = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let active = true;
-    void getApplicationDetail(application.id).then(
-      (data) => {
-        if (active) {
-          setDetail(data);
-          setFailedId(null);
-        }
-      },
-      () => {
-        if (active) {
-          setFailedId(application.id);
-        }
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [application.id, refreshToken]);
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (detail && element?.offsetHeight) {
+      element.style.setProperty('--loaded-height', `${element.offsetHeight}px`);
+    }
+  }, [detail]);
 
   return (
-    <Card as="section" shadow="sm">
-      <CardHeader className="flex-wrap justify-between gap-3 p-4 sm:px-6 sm:py-5">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+    <Card
+      as="section"
+      ref={panel}
+      shadow="sm"
+      aria-busy={!result}
+      className="aria-busy:min-h-[var(--loaded-height,32rem)]"
+    >
+      <CardHeader className="flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center sm:px-6 sm:py-5">
+        <div className="w-full min-w-0 sm:flex-1">
+          <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold">{application.targetTitle}</h2>
             <Chip size="sm" variant="flat" color={stageColor(application.stage)}>
               {STAGE_PRESENTATION[application.stage].label}
@@ -360,7 +356,7 @@ function ApplicationDetails({
             {application.organization} · {APPLICATION_TYPE_LABELS[application.applicationType]}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button size="sm" variant="flat" color="primary" endContent={<ArrowUpRight size={15} />} onPress={onOpenInMatch}>
             查看定制简历
           </Button>
@@ -377,76 +373,71 @@ function ApplicationDetails({
         </div>
       </CardHeader>
       <Divider />
-      {failedId === application.id ? (
+      {result?.error ? (
         <EmptyState title="暂时无法加载岗位详情" action="重试" onAction={onDataChanged} />
+      ) : !detail ? (
+        <CardBody className="p-4 sm:p-6">
+          <h3 className="text-base font-semibold">进度记录</h3>
+          <Skeleton disableAnimation className="mt-3 h-6 w-36 rounded-medium" />
+        </CardBody>
       ) : (
         <CardBody className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[1.35fr_1fr] lg:gap-10">
-          <div className="relative min-h-16 min-w-0" aria-busy={pending}>
-            {pending && (
-              <div className="deferred-loading absolute inset-x-0 top-5 flex justify-center">
-                <Spinner size="sm" aria-label="正在加载岗位详情" />
-              </div>
-            )}
-            {/* Keep the previous layout while loading without exposing another application’s data. */}
-            {detail && (
-              <div className={pending ? 'invisible space-y-6' : 'content-enter space-y-6'}>
-                <div>
-                  <h3 className="text-base font-semibold">进度记录</h3>
-                  <ol className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
-                    {detail.stageHistory.map((entry) => (
-                      <li key={entry.id} className="flex flex-col items-start gap-1">
-                        <Chip size="sm" variant="dot" color={stageColor(entry.toStage)}>
-                          {STAGE_PRESENTATION[entry.toStage].label}
-                        </Chip>
-                        <time className="text-xs text-default-500" dateTime={entry.changedAt}>
-                          {formatTimestamp(entry.changedAt)}
-                        </time>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
+          <div className="min-w-0 space-y-6">
+            <div>
+              <h3 className="text-base font-semibold">进度记录</h3>
+              <ol className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
+                {detail.stageHistory.map((entry) => (
+                  <li key={entry.id} className="flex flex-col items-start gap-1">
+                    <Chip size="sm" variant="dot" color={stageColor(entry.toStage)}>
+                      {STAGE_PRESENTATION[entry.toStage].label}
+                    </Chip>
+                    <time className="text-xs text-default-500" dateTime={entry.changedAt}>
+                      {formatTimestamp(entry.changedAt)}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            </div>
 
-                {detail.prepPacks.length === 0 ? (
-                  <div className="space-y-3">
-                    <h3 className="text-base font-semibold">岗位描述</h3>
-                    <p className="max-h-56 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-default-600">
-                      {detail.description}
-                    </p>
-                    {(detail.stage === 'SAVED' || detail.stage === 'APPLIED') && (
-                      <p className="text-xs text-default-500">进入笔试或面试阶段后自动生成练习题。</p>
-                    )}
-                  </div>
-                ) : (
-                  detail.prepPacks.map((pack) => (
-                    <div key={pack.id}>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold">
-                          {STAGE_PRESENTATION[pack.triggerStage].label}练习题
-                        </h3>
-                        <AiModeBadge mode={pack.aiMode} />
-                        <time className="ml-auto text-xs text-default-500" dateTime={pack.generatedAt}>
-                          {formatTimestamp(pack.generatedAt)}
-                        </time>
-                      </div>
-                      <Accordion selectionMode="multiple">
-                        {pack.questions.map((question, index) => (
-                          <AccordionItem
-                            key={index}
-                            aria-label={question.question}
-                            title={`${index + 1}. ${question.question}`}
-                            subtitle={question.focusTopic}
-                          >
-                            <div className="space-y-2 pb-2 text-sm leading-6 text-default-600">
-                              <p><strong className="mr-2 text-foreground">考察点</strong>{question.rationale}</p>
-                              <p><strong className="mr-2 text-foreground">作答思路</strong>{question.suggestedApproach}</p>
-                            </div>
-                          </AccordionItem>
-                        ))}
-                      </Accordion>
-                    </div>
-                  ))
+            {detail.prepPacks.length === 0 ? (
+              <div className="space-y-3">
+                <h3 className="text-base font-semibold">岗位描述</h3>
+                <p className="max-h-56 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-default-600">
+                  {detail.description}
+                </p>
+                {(detail.stage === 'SAVED' || detail.stage === 'APPLIED') && (
+                  <p className="text-xs text-default-500">进入笔试或面试阶段后自动生成练习题。</p>
                 )}
               </div>
+            ) : (
+              detail.prepPacks.map((pack) => (
+                <div key={pack.id}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-semibold">
+                      {STAGE_PRESENTATION[pack.triggerStage].label}练习题
+                    </h3>
+                    <AiModeBadge mode={pack.aiMode} />
+                    <time className="ml-auto text-xs text-default-500" dateTime={pack.generatedAt}>
+                      {formatTimestamp(pack.generatedAt)}
+                    </time>
+                  </div>
+                  <Accordion selectionMode="multiple">
+                    {pack.questions.map((question, index) => (
+                      <AccordionItem
+                        key={index}
+                        aria-label={question.question}
+                        title={`${index + 1}. ${question.question}`}
+                        subtitle={question.focusTopic}
+                      >
+                        <div className="space-y-2 pb-2 text-sm leading-6 text-default-600">
+                          <p><strong className="mr-2 text-foreground">考察点</strong>{question.rationale}</p>
+                          <p><strong className="mr-2 text-foreground">作答思路</strong>{question.suggestedApproach}</p>
+                        </div>
+                      </AccordionItem>
+                    ))}
+                  </Accordion>
+                </div>
+              ))
             )}
           </div>
           <div className="min-w-0">
@@ -458,8 +449,8 @@ function ApplicationDetails({
               onDraftChange={onDraftChange}
               onDataChanged={onDataChanged}
             />
-            {detail?.notes.map((note) => (
-              <article key={note.id} className={`mt-5 space-y-2 border-t border-default-200 pt-4 text-sm ${pending ? 'invisible' : 'content-enter'}`}>
+            {detail.notes.map((note) => (
+              <article key={note.id} className="mt-5 space-y-2 border-t border-default-200 pt-4 text-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h4 className="font-medium">{note.roundName}</h4>
                   <span className="text-xs text-default-500">

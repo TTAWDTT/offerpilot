@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Avatar, Button, Navbar, NavbarBrand, NavbarContent, NavbarItem, Tab, Tabs } from '@heroui/react';
 import { ChevronDown, Upload, UserRound } from 'lucide-react';
 import {
@@ -27,7 +27,6 @@ const JOB_LIST: JobView = { applicationId: null, detailOpen: false };
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('match');
-  const [backward, setBackward] = useState(false);
   const [visited, setVisited] = useState<readonly TabId[]>(['match']);
   const [selectedApplicationId, setSelectedApplicationId] = useState<number | null>(null);
   const [jobView, setJobView] = useState<JobView>(JOB_LIST);
@@ -49,13 +48,15 @@ export default function App() {
   const { trackedJobs, trackJob, dismissJob } = useJobPoller(bumpRefresh);
 
   const navigate = (page: TabId) => {
-    setBackward(ALL_TABS.indexOf(page) < ALL_TABS.indexOf(activeTab));
     setActiveTab(page);
     if (!visited.includes(page)) {
       setVisited([...visited, page]);
     }
-    window.scrollTo(0, 0);
   };
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activeTab]);
 
   const browseJobs = () => {
     setJobView(JOB_LIST);
@@ -112,6 +113,7 @@ export default function App() {
 
   const navigation = (
     <Tabs
+      disableAnimation
       aria-label="主导航"
       color="primary"
       radius="full"
@@ -170,7 +172,7 @@ export default function App() {
           </NavbarItem>
         </NavbarContent>
       </Navbar>
-      <div className="flex justify-center bg-background pb-3 md:hidden">{navigation}</div>
+      <div className="sticky top-16 z-30 flex justify-center bg-background pb-3 md:hidden">{navigation}</div>
 
       {(banner || trackedJobs.length > 0) && (
         <aside aria-label="工作区通知" className="workspace-notices fixed inset-x-4 bottom-4 z-30 space-y-2 sm:left-auto sm:w-96">
@@ -182,7 +184,7 @@ export default function App() {
           <JobStatusStrip jobs={trackedJobs} onDismiss={dismissJob} />
         </aside>
       )}
-      <main key={workspaceKey} data-backward={backward} className="workspace flex-1 py-4 sm:py-7">
+      <main key={workspaceKey} className="workspace min-h-[calc(100svh-7.25rem)] flex-1 py-4 sm:py-7 md:min-h-[calc(100svh-4rem)]">
         <div hidden={activeTab !== 'match'}>
           <JdMatchPage
             applications={applications ?? []}
@@ -230,16 +232,14 @@ export default function App() {
             />
           </div>
         )}
-        {visited.includes('analytics') && (
-          <div hidden={activeTab !== 'analytics'}>
-            <AnalyticsObservabilityPage
-              refreshToken={refreshToken}
-              active={activeTab === 'analytics'}
-              onDataChanged={bumpRefresh}
-              onBrowseJobs={browseJobs}
-            />
-          </div>
-        )}
+        <div hidden={activeTab !== 'analytics'}>
+          <AnalyticsObservabilityPage
+            active={activeTab === 'analytics'}
+            refreshToken={refreshToken}
+            onDataChanged={bumpRefresh}
+            onBrowseJobs={browseJobs}
+          />
+        </div>
       </main>
       {profile && (
         <footer className="workspace flex justify-end gap-5 border-t border-default-200 py-5 text-xs text-default-500">

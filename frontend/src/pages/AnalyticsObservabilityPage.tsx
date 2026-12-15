@@ -64,9 +64,12 @@ export function AnalyticsObservabilityPage({
 }: AnalyticsObservabilityPageProps) {
   const [snapshot, setSnapshot] = useState<AnalyticsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
+  // Warm the first view once, then fetch updates only while the page is visible.
+  const shouldLoad = active || snapshot === null;
   useEffect(() => {
-    if (!active) return;
+    if (!shouldLoad) return;
     let cancelled = false;
     setLoading(true);
     void Promise.allSettled([
@@ -81,27 +84,31 @@ export function AnalyticsObservabilityPage({
         jobs: jobs.status === 'fulfilled' ? jobs.value : null
       });
       setLoading(false);
+      setRefreshing(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [active, refreshToken]);
+  }, [shouldLoad, refreshToken]);
 
   const funnel = snapshot?.funnel;
   const offline = !funnel && !snapshot?.observability && !snapshot?.jobs;
 
   return (
     <div className="space-y-6" aria-busy={loading}>
-      <div className="flex min-h-8 items-center justify-between gap-3">
+      <div className="flex min-h-10 items-center justify-between gap-3">
         <h1 className="page-title">数据复盘</h1>
-        {!offline && (
+        {(!snapshot || !offline) && (
           <Button
             size="sm"
             variant="flat"
             color="primary"
-            isLoading={loading}
-            startContent={!loading && <RefreshCw size={15} />}
-            onPress={onDataChanged}
+            isLoading={refreshing}
+            startContent={!refreshing && <RefreshCw size={15} />}
+            onPress={() => {
+              setRefreshing(true);
+              onDataChanged();
+            }}
           >
             刷新
           </Button>
@@ -109,9 +116,9 @@ export function AnalyticsObservabilityPage({
       </div>
 
       {loading && offline ? (
-        <div className="deferred-loading grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-          <Skeleton className="h-[450px] rounded-large" />
-          <Skeleton className="h-[380px] rounded-large lg:h-auto" />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <Skeleton disableAnimation className="h-[450px] rounded-large" />
+          <Skeleton disableAnimation className="h-[380px] rounded-large lg:h-auto" />
         </div>
       ) : !funnel ? (
         <EmptyState title="暂时无法加载复盘数据" action="重新连接" onAction={onDataChanged} />
@@ -140,7 +147,7 @@ function StageBreakdown({ funnel }: { readonly funnel: AnalyticsFunnelResponse }
           <Chip size="sm" color="primary" variant="flat">{funnel.totalApplications} 个岗位</Chip>
         </div>
         <div className="flex items-center gap-2">
-          <CircularProgress size="sm" aria-label="平均匹配度" value={funnel.averageMatchScore} />
+          <CircularProgress disableAnimation size="sm" aria-label="平均匹配度" value={funnel.averageMatchScore} />
           <div className="flex flex-col">
             <span className="text-tiny text-default-500">平均匹配度</span>
             <span className="font-semibold tabular-nums">{funnel.averageMatchScore.toFixed(1)}%</span>
@@ -173,6 +180,7 @@ function StageBreakdown({ funnel }: { readonly funnel: AnalyticsFunnelResponse }
                     <span className="w-11 shrink-0">{STAGE_PRESENTATION[row.stage].shortLabel}</span>
                     <div aria-hidden="true" className="hidden flex-1 min-[375px]:grid">
                       <Progress
+                        disableAnimation
                         aria-label="累计到达"
                         value={row.reachedCount}
                         maxValue={funnel.totalApplications}
@@ -180,6 +188,7 @@ function StageBreakdown({ funnel }: { readonly funnel: AnalyticsFunnelResponse }
                         classNames={{ indicator: 'bg-primary-200' }}
                       />
                       <Progress
+                        disableAnimation
                         aria-label="当前停留"
                         value={row.currentCount}
                         maxValue={funnel.totalApplications}
@@ -215,6 +224,7 @@ function ReviewTopics({ topics }: { readonly topics: AnalyticsFunnelResponse['to
         ) : (
           topics.slice(0, 8).map(({ topic, count }) => (
             <Progress
+              disableAnimation
               key={topic}
               label={topic}
               value={count}

@@ -109,6 +109,7 @@ export function ResumeImportModal({
             </DrawerHeader>
             <DrawerBody className="gap-4 py-5">
               <Tabs
+                disableAnimation
                 aria-label="导入方式"
                 fullWidth
                 selectedKey={importMode}

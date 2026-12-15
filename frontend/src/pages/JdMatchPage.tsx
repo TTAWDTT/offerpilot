@@ -1,6 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import { motion } from 'framer-motion';
 import {
   Button,
   Card,
@@ -18,6 +16,7 @@ import {
   Progress,
   Select,
   SelectItem,
+  Skeleton,
   Spinner,
   Tab,
   Tabs,
@@ -58,6 +57,7 @@ import type {
 } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { AiModeBadge } from '../components/AiModeBadge';
+import { useApplicationData } from '../hooks/useApplicationData';
 import type { TrackJob } from '../hooks/useJobPoller';
 import { AlertBanner } from '../components/AlertBanner';
 import {
@@ -132,6 +132,7 @@ export function JdMatchPage({
 
   const selectedJob = recommendations.find((job) => job.id === poolId) ?? recommendations[0];
   const application = applications.find((app) => app.id === applicationId);
+  const match = useApplicationData(application?.id ?? null, refreshToken, getMatchReport);
   const tracked = applicationId !== null;
   const filtered = cityFilter !== 'All' || sourceFilter !== 'ALL' || queryFilter.trim() !== '';
 
@@ -171,27 +172,13 @@ export function JdMatchPage({
       target?.focus({ preventScroll: true });
       return;
     }
-    // Keep the sticky list still when the previous description was scrolled past its title.
-    const top = detail.getBoundingClientRect().top;
-    if (top < 64) window.scrollBy(0, top - 88);
+    detail.scrollTop = 0;
   }, [view]);
 
   const switchDetail = (next: JobView, jobId?: number) => {
-    const update = () => {
-      if (jobId !== undefined) setPoolId(jobId);
-      onViewChange(next);
-    };
-    const mobile = window.matchMedia('(max-width: 767px)').matches;
-    if (mobile && next.detailOpen) listScroll.current = window.scrollY;
-    if (mobile && document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const id = jobId ?? next.applicationId ?? selectedJob?.id;
-      const row = listRef.current?.querySelector(`[data-job-id="${id}"]`);
-      row?.classList.add('moving-job');
-      const transition = document.startViewTransition(() => flushSync(update));
-      void transition.finished.then(() => row?.classList.remove('moving-job'));
-    } else {
-      update();
-    }
+    if (next.detailOpen) listScroll.current = window.scrollY;
+    if (jobId !== undefined) setPoolId(jobId);
+    onViewChange(next);
   };
 
   const handleSyncDomesticPool = async () => {
@@ -285,7 +272,7 @@ export function JdMatchPage({
   const firstApp = applications[0];
 
   return (
-    <div className="job-view space-y-5">
+    <div className="space-y-5">
       <div className={showDetail ? 'hidden space-y-5 md:block' : 'space-y-5'}>
         {!tracked && (
           <Card shadow="sm" className="flight">
@@ -327,6 +314,7 @@ export function JdMatchPage({
             <h1 className="page-title">已跟进岗位</h1>
           ) : (
             <Tabs
+              disableAnimation
               aria-label="意向城市"
               color="primary"
               variant="light"
@@ -412,23 +400,19 @@ export function JdMatchPage({
                 </span>
               </CardHeader>
               <Divider />
-              <CardBody className="gap-1 p-2 md:max-h-[calc(100dvh-155px)]">
-                {tracked ? applications.map((app, index) => (
+              <CardBody className="gap-1 p-2 md:max-h-[calc(100dvh-221px)]">
+                {tracked ? applications.map((app) => (
                   <JobRow
                     key={app.id}
-                    id={app.id}
-                    index={index}
                     selected={app.id === applicationId}
                     title={app.targetTitle}
                     summary={app.organization}
                     status={STAGE_PRESENTATION[app.stage].label}
                     onClick={() => switchDetail({ applicationId: app.id, detailOpen: true })}
                   />
-                )) : recommendations.map((job, index) => (
+                )) : recommendations.map((job) => (
                   <JobRow
                     key={job.id}
-                    id={job.id}
-                    index={index}
                     selected={job.id === selectedJob?.id}
                     title={job.title}
                     summary={[job.organization, cityName(job.city), job.salaryRange].filter(Boolean).join(' · ')}
@@ -441,7 +425,7 @@ export function JdMatchPage({
             </Card>
           </section>
 
-          <div ref={detailRef} className={`job-panel min-w-0 ${showDetail ? '' : 'hidden md:block'}`}>
+          <div ref={detailRef} className={`min-w-0 md:-m-2 md:max-h-[calc(100dvh-160px)] md:overflow-y-auto md:p-2 ${showDetail ? '' : 'hidden md:block'}`}>
             <button onClick={() => switchDetail({ applicationId, detailOpen: false })} className="mb-4 flex items-center gap-2 text-sm text-primary md:hidden">
               <ArrowLeft size={16} /> 返回列表
             </button>
@@ -450,15 +434,16 @@ export function JdMatchPage({
                 key={application.id}
                 application={application}
                 experiences={experiences}
-                refreshToken={refreshToken}
+                report={match?.data}
+                error={match?.error}
                 onOpenInPipeline={onOpenInPipeline}
                 onTrackJob={onTrackJob}
               />
             ) : selectedJob && (
               <Card as="article" shadow="sm">
                 <CardBody className="gap-6 p-5 sm:p-7">
-                  <div key={selectedJob.id} className="content-enter flex flex-wrap items-center justify-between gap-4">
-                    <div className="min-w-0">
+                  <div className="flex flex-col items-start gap-4 lg:flex-row lg:justify-between">
+                    <div className="min-w-0 lg:flex-1">
                       <h2
                         tabIndex={-1}
                         className="w-fit text-xl font-semibold tracking-tight outline-none sm:text-2xl"
@@ -476,6 +461,7 @@ export function JdMatchPage({
                       <Button
                         color="primary"
                         variant="flat"
+                        className="min-w-48"
                         isLoading={trackingPoolId === selectedJob.id}
                         startContent={trackingPoolId !== selectedJob.id && <Bookmark size={16} />}
                         onPress={() => void handleTrackPoolItem(selectedJob)}
@@ -483,7 +469,7 @@ export function JdMatchPage({
                         加入看板并生成简历
                       </Button>
                     ) : (
-                      <Button color="primary" variant="flat" endContent={<ArrowRight size={16} />}
+                      <Button color="primary" variant="flat" className="min-w-48" endContent={<ArrowRight size={16} />}
                         onPress={() => onViewChange({ applicationId: selectedJob.alreadyTrackedApplicationId, detailOpen: true })}>
                         查看定制简历
                       </Button>
@@ -491,7 +477,7 @@ export function JdMatchPage({
                   </div>
                   <SkillSummary match={selectedJob} />
                   <Divider />
-                  <div key={`description-${selectedJob.id}`} className="content-enter">
+                  <div>
                     <h3 className="mb-3 font-semibold">岗位描述</h3>
                     <p className="whitespace-pre-wrap text-[15px] leading-[1.9] text-default-600">{selectedJob.description}</p>
                   </div>
@@ -633,8 +619,6 @@ function cityName(city: string) {
 }
 
 interface JobRowProps {
-  readonly id: number;
-  readonly index: number;
   readonly selected: boolean;
   readonly title: string;
   readonly summary: string;
@@ -643,41 +627,34 @@ interface JobRowProps {
   readonly onClick: () => void;
 }
 
-function JobRow({ id, index, selected, title, summary, status, saved, onClick }: JobRowProps) {
+function JobRow({ selected, title, summary, status, saved, onClick }: JobRowProps) {
   return (
-    <motion.div
-      className="shrink-0"
-      layout="position"
-      layoutDependency={index}
-      transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+    <Card
+      isPressable
+      disableAnimation
+      shadow="none"
+      onPress={onClick}
+      aria-current={selected}
+      className={`w-full shrink-0 ${selected ? 'md:bg-primary-50' : ''}`}
     >
-      <Card
-        isPressable
-        shadow="none"
-        onPress={onClick}
-        aria-current={selected}
-        data-job-id={id}
-        className={`w-full ${selected ? 'md:bg-primary-50' : ''}`}
-      >
-        <CardBody className="flex-row items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="job-title truncate text-[15px] font-semibold">{title}</span>
-              {saved && <Bookmark size={14} aria-label="已跟进" fill="currentColor" className="shrink-0 text-primary" />}
-            </div>
-            <p className="mt-1 truncate text-small text-default-500">{summary}</p>
+      <CardBody className="flex-row items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-[15px] font-semibold">{title}</span>
+            {saved && <Bookmark size={14} aria-label="已跟进" fill="currentColor" className="shrink-0 text-primary" />}
           </div>
-          <Chip size="sm" variant="flat" color={selected ? 'primary' : 'default'}>{status}</Chip>
-        </CardBody>
-      </Card>
-    </motion.div>
+          <p className="mt-1 truncate text-small text-default-500">{summary}</p>
+        </div>
+        <Chip size="sm" variant="flat" color={selected ? 'primary' : 'default'}>{status}</Chip>
+      </CardBody>
+    </Card>
   );
 }
 
 function SkillSummary({ match }: { readonly match: JobPoolRecommendationResponse | MatchReportResponse }) {
   return (
     <div className="space-y-4">
-      <Progress label="岗位匹配度" showValueLabel value={match.matchScore} size="sm" color="primary" />
+      <Progress disableAnimation label="岗位匹配度" showValueLabel value={match.matchScore} size="sm" color="primary" />
       <dl className="space-y-3 text-sm">
         <SkillRow label="已匹配" skills={match.matchedSkills} color="primary" />
         <SkillRow label="待补充" skills={match.missingSkills} color="warning" />
@@ -705,32 +682,22 @@ function SkillRow({ label, skills, color }: SkillRowProps) {
   );
 }
 
-interface ReportProps extends Pick<JdMatchPageProps, 'experiences' | 'refreshToken' | 'onOpenInPipeline' | 'onTrackJob'> {
+interface ReportProps extends Pick<JdMatchPageProps, 'experiences' | 'onOpenInPipeline' | 'onTrackJob'> {
   readonly application: ApplicationSummaryResponse;
+  readonly report?: MatchReportResponse;
+  readonly error: unknown;
 }
 
-function MatchReport({ application, experiences, refreshToken, onOpenInPipeline, onTrackJob }: ReportProps) {
-  const [report, setReport] = useState<MatchReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+function MatchReport({ application, experiences, report, error, onOpenInPipeline, onTrackJob }: ReportProps) {
+  const loading = !report && !error;
   const [notice, setNotice] = useState<string | null>(null);
   const [topN, setTopN] = useState(String(application.topN));
   const [rerunning, setRerunning] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    setNotice(null);
-    void getMatchReport(application.id)
-      .then((data) => { if (active) setReport(data); })
-      .catch((err) => {
-        if (!active) return;
-        setNotice(err instanceof ApiClientError && err.status === 404
-          ? '简历尚未生成，请稍候或重新匹配。'
-          : '暂时无法读取匹配报告。');
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [application.id, refreshToken]);
+  const mode = report?.aiMode ?? application.latestMatchAiMode;
+  const reportError = error instanceof ApiClientError && error.status === 404
+    ? '简历尚未生成，请稍候或重新匹配。'
+    : '暂时无法读取匹配报告。';
 
   const rematch = async () => {
     setRerunning(true);
@@ -760,13 +727,13 @@ function MatchReport({ application, experiences, refreshToken, onOpenInPipeline,
       as="article"
       shadow="sm"
       aria-busy={loading}
-      className={`p-5 sm:p-7 ${loading ? 'min-h-[calc(100dvh-88px)]' : ''}`}
+      className={`p-5 sm:p-7 ${loading ? 'min-h-[calc(100dvh-11rem)]' : ''}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-default-600">
+          <div className="flex min-h-6 items-center gap-2 text-sm text-default-600">
             {application.organization} · {STAGE_PRESENTATION[application.stage].label}
-            {report && <AiModeBadge mode={report.aiMode} />}
+            {mode && <AiModeBadge mode={mode} />}
           </div>
           <h2
             tabIndex={-1}
@@ -796,8 +763,16 @@ function MatchReport({ application, experiences, refreshToken, onOpenInPipeline,
           重新匹配
         </Button>
       </div>
-      {notice && <AlertBanner tone="info" message={notice} />}
-      {loading ? <Spinner className="deferred-loading w-full py-8" /> : report && (
+      {(notice || !!error) && <AlertBanner tone="info" message={notice ?? reportError} />}
+      {loading ? (
+        <div className="space-y-4">
+          {application.latestMatchScore !== null && (
+            <Progress disableAnimation label="岗位匹配度" showValueLabel value={application.latestMatchScore} size="sm" color="primary" />
+          )}
+          <Skeleton disableAnimation className="h-6 w-3/4 rounded-medium" />
+          <Skeleton disableAnimation className="h-6 w-1/2 rounded-medium" />
+        </div>
+      ) : report && (
         <>
           <SkillSummary match={report} />
           {report.selectedCardIds.length > 0 && (

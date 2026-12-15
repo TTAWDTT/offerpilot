@@ -169,6 +169,7 @@ export function ExperienceLibraryPage({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
+          disableAnimation
           aria-label="按经历类别筛选"
           color="primary"
           radius="full"
