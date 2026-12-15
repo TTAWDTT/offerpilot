@@ -28,6 +28,8 @@ import type {
   WeakTopicMetric
 } from './types';
 
+import type { CalendarEntry, RadarJob, RadarPage } from './radar';
+
 const EXPERIENCE_CATEGORIES: readonly ExperienceCategory[] = [
   'PROJECT',
   'INTERNSHIP',
@@ -439,8 +441,14 @@ export function parseStudentProfile(payload: unknown): StudentProfileResponse {
 export function parseJobPoolRecommendation(payload: unknown): JobPoolRecommendationResponse {
   const r = expectRecord(payload, 'JobPoolRecommendationResponse');
   return {
-    id: expectNumber(r, 'id', 'JobPoolRecommendationResponse'),
     source: expectEnum(r, 'source', JOB_POOL_SOURCES, 'JobPoolRecommendationResponse'),
+    ...parseJobFields(r)
+  };
+}
+
+function parseJobFields(r: Record<string, unknown>) {
+  return {
+    id: expectNumber(r, 'id', 'JobPoolRecommendationResponse'),
     title: expectString(r, 'title', 'JobPoolRecommendationResponse'),
     organization: expectString(r, 'organization', 'JobPoolRecommendationResponse'),
     city: expectString(r, 'city', 'JobPoolRecommendationResponse'),
@@ -466,4 +474,63 @@ export function parseJobPoolRecommendationList(
   payload: unknown
 ): readonly JobPoolRecommendationResponse[] {
   return expectArray(payload, parseJobPoolRecommendation, 'JobPoolRecommendationResponse[]');
+}
+
+function parseRadarJob(payload: unknown, direct: boolean): RadarJob {
+  const r = expectRecord(payload, 'RadarJob');
+  const sourceId = expectString(r, 'sourceId', 'RadarJob');
+  if (direct && !sourceId.startsWith('greenhouse-')) {
+    throw new Error('Enterprise feed is not available on this server');
+  }
+  return {
+    ...parseJobFields(r),
+    source: direct ? 'DIRECT' : 'JOB_RADAR',
+    externalId: expectString(r, 'externalId', 'RadarJob'),
+    sourceId,
+    cities: [...expectStringArray(r, 'cities', 'RadarJob')],
+    degree: expectNullableString(r, 'degree', 'RadarJob'),
+    graduateYear: expectNullableNumber(r, 'graduateYear', 'RadarJob'),
+    category: expectString(r, 'category', 'RadarJob'),
+    publishedAt: expectNullableString(r, 'publishedAt', 'RadarJob'),
+    firstSeenAt: expectString(r, 'firstSeenAt', 'RadarJob'),
+    lastSeenAt: expectString(r, 'lastSeenAt', 'RadarJob'),
+    deadline: expectNullableString(r, 'deadline', 'RadarJob'),
+    recent: expectBoolean(r, 'recent', 'RadarJob'),
+    personalized: expectBoolean(r, 'personalized', 'RadarJob')
+  };
+}
+
+export function parseRadarPage(payload: unknown, direct = false): RadarPage {
+  const r = expectRecord(payload, 'RadarPage');
+  return {
+    items: [...expectArray(r.items, (item) => parseRadarJob(item, direct), 'RadarPage.items')],
+    total: expectNumber(r, 'total', 'RadarPage'),
+    page: expectNumber(r, 'page', 'RadarPage'),
+    size: expectNumber(r, 'size', 'RadarPage'),
+    generation: expectNullableString(r, 'generation', 'RadarPage'),
+    asOf: expectNullableString(r, 'asOf', 'RadarPage'),
+    categories: [...expectStringArray(r, 'categories', 'RadarPage')],
+    cities: [...expectStringArray(r, 'cities', 'RadarPage')],
+    degrees: [...expectStringArray(r, 'degrees', 'RadarPage')],
+    years: [...expectNumberArray(r, 'years', 'RadarPage')],
+    syncing: expectBoolean(r, 'syncing', 'RadarPage'),
+    syncError: expectNullableString(r, 'syncError', 'RadarPage'),
+    checkedAt: expectNullableString(r, 'checkedAt', 'RadarPage')
+  };
+}
+
+export function parseRadarCalendar(payload: unknown): CalendarEntry[] {
+  return [...expectArray(payload, (entry) => {
+    const r = expectRecord(entry, 'CalendarEntry');
+    return {
+      company: expectString(r, 'company', 'CalendarEntry'),
+      type: expectString(r, 'type', 'CalendarEntry'),
+      year: expectNullableNumber(r, 'year', 'CalendarEntry'),
+      cities: [...expectStringArray(r, 'cities', 'CalendarEntry')],
+      start: expectNullableString(r, 'start', 'CalendarEntry'),
+      end: expectString(r, 'end', 'CalendarEntry'),
+      url: expectString(r, 'url', 'CalendarEntry'),
+      asOf: expectNullableString(r, 'asOf', 'CalendarEntry')
+    };
+  }, 'CalendarEntry[]')];
 }

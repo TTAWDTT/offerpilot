@@ -12,10 +12,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 @Component
 public class OpenAiCompatibleClient implements LlmClient {
+	private static final Logger LOG = LoggerFactory.getLogger(OpenAiCompatibleClient.class);
 
 	private final AiProperties properties;
 
@@ -32,6 +36,10 @@ public class OpenAiCompatibleClient implements LlmClient {
 		ObjectNode payload = objectMapper.createObjectNode();
 		payload.put("model", properties.getModel());
 		payload.put("temperature", 0);
+		if (properties.getModel().startsWith("opencode-go/deepseek-")) {
+			payload.put("reasoning_effort", "low");
+			payload.putObject("response_format").put("type", "json_object");
+		}
 		ArrayNode messages = payload.putArray("messages");
 		ObjectNode system = messages.addObject();
 		system.put("role", "system");
@@ -86,11 +94,18 @@ public class OpenAiCompatibleClient implements LlmClient {
 	private String extractContent(String responseBody) {
 		try {
 			JsonNode root = objectMapper.readTree(responseBody);
-			JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
+			JsonNode choice = root.path("choices").path(0);
+			JsonNode contentNode = choice.path("message").path("content");
 			String content = contentNode.isTextual() ? contentNode.asText() : null;
-			if (content == null || content.isBlank()) {
+			if (content == null || content.isBlank() || !"stop".equals(choice.path("finish_reason").asText("stop"))) {
 				throw new AiCallException("invalid_response", "LLM response did not contain message content");
 			}
+			JsonNode usage = root.path("usage");
+			LOG.info("Model response task={} model={} request={} finish={} input={} output={} billing={}",
+					MDC.get("offerpilot.task"), root.path("model").asText("unknown"), root.path("id").asText("unknown"),
+					choice.path("finish_reason").asText("unknown"), usage.path("prompt_tokens").asText("unknown"),
+					usage.path("completion_tokens").asText("unknown"),
+					usage.path("opencode").path("billing_source").asText("unknown"));
 			return content;
 		} catch (JsonProcessingException ex) {
 			throw new AiCallException("invalid_response", "LLM response was not valid JSON", ex);

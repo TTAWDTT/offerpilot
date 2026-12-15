@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getAsyncJob } from '../api/client';
 import type { AsyncJobResponse, AsyncJobType } from '../api/types';
 
 export interface TrackedJob {
+  readonly targetId?: number;
+  readonly onComplete?: (job: AsyncJobResponse) => void;
   readonly jobId: string;
   readonly jobType: AsyncJobType;
   readonly label: string;
@@ -10,135 +12,60 @@ export interface TrackedJob {
   readonly aiMode: AsyncJobResponse['aiMode'];
   readonly createdCount: number | null;
   readonly errorSummary: string | null;
-  readonly attemptCount: number;
 }
 
-interface ActivePollEntry {
-  readonly job: TrackedJob;
-  readonly onTerminal?: (result: AsyncJobResponse) => void;
-}
+export type TrackJob = (
+  jobId: string, jobType: AsyncJobType, label: string,
+  options?: Pick<TrackedJob, 'targetId' | 'onComplete'>
+) => void;
 
 const POLL_INTERVAL_MS = 1200;
 
-export function useJobPoller() {
-  const [entries, setEntries] = useState<readonly ActivePollEntry[]>([]);
-  const entriesRef = useRef<readonly ActivePollEntry[]>([]);
-  entriesRef.current = entries;
+export function useJobPoller(onCompleted: () => void) {
+  const [trackedJobs, setTrackedJobs] = useState<readonly TrackedJob[]>([]);
 
-  const trackJob = useCallback(
-    (
-      jobId: string,
-      jobType: AsyncJobType,
-      label: string,
-      onTerminal?: (result: AsyncJobResponse) => void
-    ) => {
-      const nextEntry: ActivePollEntry = {
-        job: {
-          jobId,
-          jobType,
-          label,
-          status: 'QUEUED',
-          aiMode: null,
-          createdCount: null,
-          errorSummary: null,
-          attemptCount: 0
-        },
-        onTerminal
-      };
-      setEntries((prev) => {
-        const filtered = prev.filter((item) => item.job.jobId !== jobId);
-        return [nextEntry, ...filtered].slice(0, 6);
-      });
-    },
-    []
-  );
-
-  const dismissJob = useCallback((jobId: string) => {
-    setEntries((prev) => prev.filter((item) => item.job.jobId !== jobId));
+  const trackJob = useCallback<TrackJob>((jobId, jobType, label, options) => {
+    const job: TrackedJob = {
+      ...options,
+      jobId, jobType, label, status: 'QUEUED', aiMode: null, createdCount: null, errorSummary: null
+    };
+    setTrackedJobs((prev) => [job, ...prev.filter((item) =>
+      item.jobId !== jobId && !(job.targetId && job.targetId === item.targetId && item.status === 'FAILED')
+    )]);
   }, []);
 
-  const hasActiveJobs = entries.some(
-    (entry) => entry.job.status === 'QUEUED' || entry.job.status === 'PROCESSING'
-  );
+  const dismissJob = useCallback((jobId: string) => {
+    setTrackedJobs((prev) => prev.filter((item) => item.jobId !== jobId));
+  }, []);
 
   useEffect(() => {
-    if (!hasActiveJobs) {
-      return undefined;
-    }
-    let cancelled = false;
+    const pending = trackedJobs.filter((job) => job.status === 'QUEUED' || job.status === 'PROCESSING');
+    if (!pending.length) return;
 
-    const pollOnce = async () => {
-      const pending = entriesRef.current.filter(
-        (entry) => entry.job.status === 'QUEUED' || entry.job.status === 'PROCESSING'
-      );
-      if (pending.length === 0) {
-        return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const updates = await Promise.allSettled(pending.map((job) => getAsyncJob(job.jobId)));
+      if (!active) return;
+      const results = new Map<string, AsyncJobResponse>();
+      for (const update of updates) {
+        if (update.status === 'fulfilled') results.set(update.value.jobId, update.value);
       }
-
-      const updates = await Promise.all(
-        pending.map(async (entry) => {
-          try {
-            const latest = await getAsyncJob(entry.job.jobId);
-            return { entry, latest, failedPoll: false };
-          } catch {
-            return { entry, latest: null, failedPoll: true };
-          }
-        })
-      );
-
-      if (cancelled) {
-        return;
+      setTrackedJobs((prev) => prev.map((job) => {
+        const result = results.get(job.jobId);
+        return result ? { ...job, ...result } : job;
+      }));
+      if ([...results.values()].some(result => result.status === 'COMPLETED')) onCompleted();
+      for (const job of pending) {
+        const result = results.get(job.jobId);
+        if (result?.status === 'COMPLETED') job.onComplete?.(result);
       }
-
-      const completedCallbacks: Array<() => void> = [];
-      setEntries((prev) =>
-        prev.map((current) => {
-          const match = updates.find((u) => u.entry.job.jobId === current.job.jobId);
-          if (!match || match.failedPoll || match.latest === null) {
-            return current;
-          }
-          const latest = match.latest;
-          const becameTerminal =
-            (current.job.status === 'QUEUED' || current.job.status === 'PROCESSING') &&
-            (latest.status === 'COMPLETED' || latest.status === 'FAILED');
-          if (becameTerminal && current.onTerminal) {
-            const cb = current.onTerminal;
-            completedCallbacks.push(() => cb(latest));
-          }
-          return {
-            ...current,
-            job: {
-              ...current.job,
-              status: latest.status,
-              aiMode: latest.aiMode,
-              createdCount: latest.createdCount,
-              errorSummary: latest.errorSummary,
-              attemptCount: latest.attemptCount
-            }
-          };
-        })
-      );
-
-      for (const cb of completedCallbacks) {
-        cb();
-      }
-    };
-
-    const timer = window.setInterval(() => {
-      void pollOnce();
     }, POLL_INTERVAL_MS);
-    void pollOnce();
 
     return () => {
-      cancelled = true;
-      window.clearInterval(timer);
+      active = false;
+      window.clearTimeout(timer);
     };
-  }, [hasActiveJobs]);
+  }, [trackedJobs, onCompleted]);
 
-  return {
-    trackedJobs: entries.map((entry) => entry.job),
-    hasActiveJobs,
-    trackJob,
-    dismissJob
-  };
+  return { trackedJobs, trackJob, dismissJob };
 }

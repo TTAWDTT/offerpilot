@@ -3,10 +3,108 @@
 @tailwind utilities;
 
 @layer base {
-  html,
-  body {
-    min-height: 100%;
-    font-family: "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    -webkit-font-smoothing: antialiased;
+  html {
+    overflow-y: scroll;
+    font-family: "Times New Roman", "STZhongsong", "华文中宋", "Songti SC", "STSong", SimSun, serif;
+  }
+
+  main, [role="dialog"] {
+    overflow-wrap: anywhere;
+  }
+}
+
+.workspace {
+  width: min(100% - 3rem, 1184px);
+  margin-inline: auto;
+}
+
+.page-title {
+  font-size: clamp(1.375rem, 2.5vw, 1.75rem);
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -.03em;
+}
+
+.brand {
+  font-weight: 700;
+  letter-spacing: -.04em;
+  font-size: 21px;
+}
+
+.flight {
+  background: linear-gradient(110deg, #f5f8ff, #e5edff);
+}
+
+.flight::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(51%, 570px);
+  background: url("./assets/flight.jpg") right 35% / cover no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 32%);
+}
+
+@media (max-width: 767px) {
+  .workspace {
+    width: calc(100% - 2rem);
+  }
+
+  .flight::before {
+    width: min(77%, 380px);
+    height: 100%;
+    background-size: 100% auto;
+    background-position: right top;
+    mask-image: linear-gradient(to right, transparent, #000 40%), linear-gradient(to bottom, #000 46px, transparent 74px);
+    mask-composite: intersect;
+  }
+}
+
+.workspace-notices {
+  max-height: 35dvh;
+  overflow-y: auto;
+}
+
+.deferred-loading {
+  animation: reveal-loading 100ms ease-out 160ms backwards;
+}
+
+@keyframes reveal-loading {
+  from { opacity: 0; }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  :root {
+    view-transition-name: none;
+  }
+
+  /* Only the title moves. The back button and list remain interactive. */
+  .job-panel h2 {
+    view-transition-name: job-title;
+  }
+
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-group(job-title) {
+    background: hsl(var(--heroui-content1));
+    box-shadow: 0 0 5px 2px hsl(var(--heroui-content1));
+    animation-duration: 300ms;
+    animation-timing-function: cubic-bezier(.22, .75, .16, 1);
+  }
+
+  ::view-transition-old(job-title) {
+    animation: none;
+  }
+
+  ::view-transition-new(job-title) {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [role="tablist"] [data-slot="cursor"] {
+    transition: none;
   }
 }

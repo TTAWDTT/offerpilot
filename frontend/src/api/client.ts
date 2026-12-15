@@ -70,7 +70,7 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
   } catch {
     parsedError = null;
   }
-  const message = parsedError ? parsedError.message : `HTTP ${response.status}`;
+  const message = parsedError?.message ?? `请求失败，请稍后重试（${response.status}）`;
   return new ApiClientError(response.status, message, parsedError);
 }
 

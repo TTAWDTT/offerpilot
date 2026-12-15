@@ -1,0 +1,18 @@
+[
+  {
+    "targetTitle": "Java 后端开发实习生",
+    "organization": "青屿科技（示例）",
+    "applicationType": "INTERNSHIP",
+    "description": "参与 Java 与 Spring Boot 后端服务的开发，负责排查并发预约冲突、接口超时与数据库性能问题。熟悉 PostgreSQL、SQL、Redis 和事务管理，能编写 JUnit 测试。优先考虑实际做过索引优化、分页查询与异常场景测试的同学。",
+    "topN": 2,
+    "initialStage": "APPLIED"
+  },
+  {
+    "targetTitle": "数据分析实习生",
+    "organization": "山岚数据（示例）",
+    "applicationType": "INTERNSHIP",
+    "description": "使用 Python、pandas 和 SQL 清洗业务记录，分析月度趋势并维护可视化看板。要求明确数据口径、处理缺失值并将观察转化为有证据的结论，具备独立撰写分析报告的能力。",
+    "topN": 2,
+    "initialStage": "SAVED"
+  }
+]
