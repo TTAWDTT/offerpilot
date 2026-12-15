@@ -62,6 +62,12 @@
 - **AI output summary:** Added Dockerfiles, nginx reverse proxy, a six-service Compose stack, Prometheus scraping, Grafana provisioning/dashboard, placeholder-only `.env.example`, and static validation results. Prepared six focused feature commits before this log commit.
 - **Team decision:** **Accepted.** No real secrets are committed. Docker was not runnable on the build host, so the team records container execution as a local verification gap; the Compose/YAML/JSON files were parsed statically instead.
 
+### Exchange 7: PR review follow-up
+
+- **Prompt summary:** Read the team review on PR #4, reproduce the reported job-pool recommendation problems, and fix them together with any adjacent issue while respecting ownership boundaries.
+- **AI output summary:** Confirmed two P1 defects marked by the reviewer. Profile target cities were compared only after lower-casing, while stored job cities use the English canonical aliases from ingestion, so a profile city written with Chinese characters for Shanghai never matched `Shanghai`; the `city` query filter had the same gap. Also, tracking saved truncated titles and padded short descriptions, while the recommendation lookup used raw item fields, so `alreadyTrackedApplicationId` became null after refresh. Fixed both with shared helpers, added Chinese/English city-score and alias-filter tests, and added long-title and short-description tracking regression tests.
+- **Team decision:** **Accepted.** Both issues are fixed within the owned `jobpool/` paths without touching shared contracts or the schema. The remaining snapshot-linkage limitation for items whose content changes on a later re-sync is recorded below as a follow-up contract consideration.
+
 ## Verification evidence
 
 All verification commands were run from the repository root. The canonical backend command is `./backend/mvnw -f backend/pom.xml test`. On this Windows host the default `java` was JDK 17 and the wrapper download path was blocked by the sandbox, so the local equivalent used:
@@ -75,11 +81,11 @@ mvn -f backend/pom.xml -B -Dmaven.repo.local=<temporary-local-repo> -DargLine=-j
 `-DargLine` was required only because the Windows sandbox blocked Mockito's inline self-attach; no project file was changed for this. The test run result:
 
 ```text
-Tests run: 55, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 60, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-Included in the 55 tests are the original 4 `ScaffoldSmokeTest` tests and 11 flow integration tests covering resume ingestion, JD matching, empty-library guidance, interview prep, job-pool sync/recommendations/tracking, completed-job redelivery, retry-to-DLQ behavior, job API validation, artifact 404s, and the observability summary/Prometheus endpoint.
+Included in the 60 tests are the original 4 `ScaffoldSmokeTest` tests, 12 flow integration tests, and review regressions for city aliases and long-title/short-description tracking. They cover resume ingestion, JD matching, empty-library guidance, interview prep, job-pool sync/recommendations/tracking, completed-job redelivery, retry-to-DLQ behavior, job API validation, artifact 404s, and the observability summary/Prometheus endpoint.
 
 Frontend verification:
 
@@ -124,9 +130,16 @@ No credentials, private emails, phone numbers, real resume text, or personal dat
 
 This AI4SE log is committed separately on the same branch. The final PR description carries an English summary and an equivalent Chinese copy, per the team instruction.
 
+## Review follow-up commits (PR #4)
+
+| Commit | Message | Scope |
+| --- | --- | --- |
+| `a75943b` | `fix(jobpool): normalize city aliases in recommendations and city filters` | Shared city canonicalization for profile matching and the city filter, with regression tests |
+| `cd6b4e8` | `fix(jobpool): align tracked application keys with normalized item fields` | Shared item-to-application field conversion for tracking and lookup, with unit and flow regression tests |
+
 ## Residual risks and hand-offs
 
 - Docker images were not built or run on the original build host; a Docker-enabled environment must run `docker compose -f docker/docker-compose.yml --env-file docker/.env up --build` before claiming container verification.
 - A live OpenAI-compatible endpoint was not called with a real key in this environment; the LLM branch is covered by Mockito and the fallback branch by tests. The default `.env` keeps the key blank.
-- The job-pool tracking linkage is derived by snapshot as described above; future multi-user or duplicate-title scenarios would benefit from a schema link column in a contract PR.
+- The job-pool tracking lookup is still snapshot-derived. The shared field normalization fixes title truncation and short-description padding, but an item whose title, organization, or description changes on a later re-sync can still lose the linkage; a schema link column would require a contract PR.
 - Stage 4/5 project-wide logs remain owned by Member C; this log and its tests provide the evidence to reference there.
