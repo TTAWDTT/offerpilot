@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   Button,
   Card,
   CardBody,
+  CardFooter,
   CardHeader,
   Chip,
   Divider,
@@ -15,6 +16,7 @@ import {
   DrawerHeader,
   Input,
   Link,
+  Pagination,
   Progress,
   Select,
   SelectItem,
@@ -37,13 +39,14 @@ import {
   Plus,
   RefreshCw,
   Search,
-  SlidersHorizontal
+  Star,
+  SlidersHorizontal,
+  X
 } from 'lucide-react';
 import {
   ApiClientError,
   createApplication,
   getMatchReport,
-  listJobRecommendations,
   rerunMatch,
   syncDomesticJobPool,
   trackJobPoolItem
@@ -53,10 +56,12 @@ import type {
   ApplicationSummaryResponse,
   ApplicationType,
   ExperienceCardResponse,
-  JobPoolRecommendationResponse,
-  JobPoolSource,
   MatchReportResponse
 } from '../api/types';
+import { syncRadar, trackRadarJob, type RadarFilters, type RadarJob } from '../api/radar';
+import { useJobFeed, type FeedJob } from '../hooks/useJobFeed';
+import { RecruitmentCalendar } from '../components/RecruitmentCalendar';
+import { RadarControls } from '../components/RadarControls';
 import { EmptyState } from '../components/EmptyState';
 import { AiModeBadge } from '../components/AiModeBadge';
 import { reveal } from '../lib/motion';
@@ -65,7 +70,6 @@ import type { TrackJob } from '../hooks/useJobPoller';
 import { AlertBanner } from '../components/AlertBanner';
 import {
   ALL_APPLICATION_TYPES,
-  ALL_JOB_SOURCES,
   ALL_STAGES,
   APPLICATION_TYPE_LABELS,
   DOMESTIC_CITY_CHIPS,
@@ -76,6 +80,15 @@ import {
   formatTimestamp,
   validateApplicationInput
 } from '../lib/validation';
+
+const sources = [
+  { key: 'JOB_RADAR', label: 'Job Radar' },
+  { key: 'DIRECT', label: '企业直连' },
+  { key: 'V2EX_LIVE', label: 'V2EX' },
+  { key: 'RUBYCHINA_LIVE', label: 'Ruby China' },
+  { key: 'CURATED_CHINA_CAMPUS', label: '内置示例' },
+  { key: 'ALL', label: '其他来源汇总' }
+] as const;
 
 export interface JobView {
   readonly applicationId: number | null;
@@ -109,20 +122,23 @@ export function JdMatchPage({
   onTrackJob,
   onDataChanged
 }: JdMatchPageProps) {
-  const [recommendations, setRecommendations] = useState<readonly JobPoolRecommendationResponse[]>([]);
+  const {
+    recommendations, setRecommendations, radar, loading, offlineMode, applied,
+    sourceFilter, catalogMode, changeSource, filters, changeFilters, starred, toggleStar,
+    clearFilters, refreshFeed
+  } = useJobFeed(refreshToken, active);
+  const direct = sourceFilter === 'DIRECT';
+  const cityFilter = filters.city?.[0] ?? 'All';
+  const queryFilter = filters.query ?? '';
+  const listBodyRef = useRef<HTMLDivElement>(null);
   const { applicationId, detailOpen } = view;
   const listRef = useRef<HTMLElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
   const titleFlight = useRef<ViewTransition | null>(null);
   const [poolId, setPoolId] = useState<number | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [offlineMode, setOfflineMode] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const [cityFilter, setCityFilter] = useState<string>('All');
-  const [sourceFilter, setSourceFilter] = useState<JobPoolSource | 'ALL'>('ALL');
-  const [queryFilter, setQueryFilter] = useState<string>('');
   const [syncingPool, setSyncingPool] = useState<boolean>(false);
   const [trackingPoolId, setTrackingPoolId] = useState<number | null>(null);
 
@@ -140,32 +156,28 @@ export function JdMatchPage({
   const application = applications.find((app) => app.id === applicationId);
   const match = useApplicationData(application?.id ?? null, refreshToken, getMatchReport);
   const tracked = applicationId !== null;
-  const filtered = cityFilter !== 'All' || sourceFilter !== 'ALL' || queryFilter.trim() !== '';
+  const filtered = cityFilter !== 'All' || queryFilter.trim() !== '' || Boolean(
+    filters.category || filters.degree || filters.applicationType || filters.graduateYear ||
+    filters.companies || filters.includeStale || (filters.sort && filters.sort !== 'recommended')
+  );
+  const syncing = syncingPool || (catalogMode ? radar?.syncing : syncPending);
+  const syncHint = radar
+    ? [
+        direct ? '企业直连每 30 分钟检查' : 'Job Radar 每小时检查',
+        `上次检查 ${radar.checkedAt ? formatTimestamp(radar.checkedAt) : '暂无'}`,
+        `数据版本 ${radar.asOf ? formatTimestamp(radar.asOf) : '暂无'}`
+      ].join(' · ')
+    : '同步岗位';
+  const personalized = selectedJob && isCatalogJob(selectedJob)
+    ? selectedJob.personalized
+    : experiences.length > 0 || recommendations.some((job) => job.matchScore > 0);
 
-  useEffect(() => {
-    let active = true;
-    const timer = window.setTimeout(() => {
-      setLoading(true);
-      void listJobRecommendations({ city: cityFilter, source: sourceFilter, query: queryFilter })
-        .then((items) => {
-          if (!active) return;
-          setRecommendations(items);
-          setOfflineMode(false);
-        })
-        .catch(() => {
-          if (!active) return;
-          setRecommendations([]);
-          setOfflineMode(true);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, queryFilter ? 250 : 0);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [cityFilter, sourceFilter, queryFilter, refreshToken]);
+  useLayoutEffect(() => {
+    setPoolId(null);
+    listScroll.current = 0;
+    if (listBodyRef.current) listBodyRef.current.scrollTop = 0;
+    if (detailRef.current) detailRef.current.scrollTop = 0;
+  }, [applied]);
 
   useLayoutEffect(() => {
     const detail = detailRef.current;
@@ -221,7 +233,12 @@ export function JdMatchPage({
     setSyncingPool(true);
     setActionError(null);
     try {
-      const accepted = await syncDomesticJobPool(true);
+      if (catalogMode) {
+        await syncRadar(direct);
+        refreshFeed();
+        return;
+      }
+      const accepted = await syncDomesticJobPool(sourceFilter !== 'CURATED_CHINA_CAMPUS');
       onTrackJob(accepted.jobId, accepted.jobType, '同步国内技术岗');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : '同步岗位失败，请先启动后端服务。');
@@ -230,13 +247,15 @@ export function JdMatchPage({
     }
   };
 
-  const handleTrackPoolItem = async (item: JobPoolRecommendationResponse) => {
+  const handleTrackPoolItem = async (item: FeedJob) => {
     setTrackingPoolId(item.id);
     setActionError(null);
     try {
-      const created = await trackJobPoolItem(item.id, { initialStage: 'SAVED', topN: 3 });
+      const created = isCatalogJob(item)
+        ? await trackRadarJob(item.id)
+        : await trackJobPoolItem(item.id, { initialStage: 'SAVED', topN: 3 });
       setRecommendations((jobs) => jobs.map((job) =>
-        job.id === item.id ? { ...job, alreadyTrackedApplicationId: created.application.id } : job
+        job.id === item.id && job.source === item.source ? { ...job, alreadyTrackedApplicationId: created.application.id } : job
       ));
       onCreated(created.application);
       onTrackJob(
@@ -293,17 +312,15 @@ export function JdMatchPage({
     }
   };
 
-  const clearFilters = () => {
-    setQueryFilter('');
-    setCityFilter('All');
-    setSourceFilter('ALL');
-  };
-
   const browse = () => {
     listScroll.current = 0;
     onViewChange({ applicationId: null, detailOpen: false });
   };
 
+  const statusLabel = tracked ? '投递进度'
+    : radar && applied.sort === 'deadline' ? '截止日期'
+    : radar && applied.sort === 'latest' ? '发现日期'
+    : personalized ? '匹配度' : '类型';
   const showDetail = detailOpen && (tracked || selectedJob !== undefined);
   const firstApp = applications[0];
 
@@ -313,31 +330,43 @@ export function JdMatchPage({
         {!tracked && (
           <Card shadow="sm" className="flight">
             <CardBody className="gap-7 p-4 sm:p-8 md:gap-5">
-              <h1 className="page-title">国内技术岗</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="page-title">国内技术岗</h1>
+                {filtered && (
+                  <Button size="sm" className="h-7" variant="light" color="primary"
+                    startContent={<X size={14} />} onPress={clearFilters}>
+                    清除全部筛选
+                  </Button>
+                )}
+              </div>
               <div className="flex w-full min-w-0 gap-2 md:w-[55%] lg:max-w-[550px]">
                 <Input
                   aria-label="搜索岗位、公司或技能"
+                  maxLength={200}
                   isClearable
                   className="min-w-0 flex-1"
                   placeholder="搜索岗位"
                   startContent={<Search size={17} className="shrink-0 text-default-500" />}
                   value={queryFilter}
-                  onValueChange={setQueryFilter}
+                  onValueChange={(query) => changeFilters({ query })}
                 />
                 <Select
                   aria-label="筛选岗位来源"
-                  className="w-28 lg:w-40"
+                  className="w-32 lg:w-40"
                   startContent={<SlidersHorizontal size={15} className="hidden shrink-0 text-default-500 lg:block" />}
                   selectedKeys={[sourceFilter]}
                   disallowEmptySelection
                   onSelectionChange={(keys) => {
-                    if (keys !== 'all') setSourceFilter(ALL_JOB_SOURCES.find((src) => keys.has(src)) ?? 'ALL');
+                    if (keys !== 'all') {
+                      const option = sources.find(({ key }) => keys.has(key));
+                      if (option) {
+                        setActionError(null);
+                        changeSource(option.key);
+                      }
+                    }
                   }}
                 >
-                  {[
-                    { key: 'ALL', label: '全部来源' },
-                    ...ALL_JOB_SOURCES.map((source) => ({ key: source, label: JOB_SOURCE_LABELS[source] }))
-                  ].map((opt) => (
+                  {sources.map((opt) => (
                     <SelectItem key={opt.key}>{opt.label}</SelectItem>
                   ))}
                 </Select>
@@ -348,6 +377,9 @@ export function JdMatchPage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           {tracked ? (
             <h1 className="page-title">已跟进岗位</h1>
+          ) : catalogMode ? (
+            <RadarControls page={radar} direct={direct} filters={filters} starred={starred}
+              onChange={changeFilters} onClear={clearFilters} />
           ) : (
             <Tabs
               aria-label="意向城市"
@@ -358,7 +390,7 @@ export function JdMatchPage({
               className="max-w-full md:max-w-[52%] lg:max-w-[435px]"
               classNames={{ tabList: 'gap-0', tab: 'px-0' }}
               selectedKey={cityFilter}
-              onSelectionChange={(key) => setCityFilter(String(key))}
+              onSelectionChange={(key) => changeFilters({ city: key === 'All' ? [] : [String(key)] })}
             >
               {DOMESTIC_CITY_CHIPS.map((city) => <Tab key={city.value} title={city.label} />)}
             </Tabs>
@@ -371,22 +403,23 @@ export function JdMatchPage({
             ) : firstApp && (
               <Button
                 variant="light"
-                className="mr-auto"
-                startContent={<Bookmark size={16} />}
+                className="mr-auto min-w-0 px-2"
+                startContent={<Bookmark size={16} className="shrink-0" />}
                 onPress={() => {
                   listScroll.current = 0;
                   onViewChange({ applicationId: firstApp.id, detailOpen: false });
                 }}
               >
-                已跟进 {applications.length}
+                <span className="truncate">已跟进 {applications.length}</span>
               </Button>
             )}
-            {!tracked && !offlineMode && (filtered || recommendations.length > 0) && (
-              <Tooltip content="同步岗位">
+            {!tracked && sourceFilter === 'JOB_RADAR' && <RecruitmentCalendar />}
+            {!tracked && !offlineMode && (direct || filtered || recommendations.length > 0 || Boolean(radar?.generation)) && (
+              <Tooltip content={syncHint}>
                 <Button
                   isIconOnly
                   variant="flat"
-                  isLoading={syncingPool || syncPending}
+                  isLoading={syncing}
                   onPress={() => void handleSyncDomesticPool()}
                   aria-label="同步岗位"
                 >
@@ -402,6 +435,13 @@ export function JdMatchPage({
         </div>
       </div>
 
+      {!tracked && !offlineMode && !syncing && radar?.generation && radar.syncError && (
+        <AlertBanner tone="warning" message="上次同步失败，已保留之前的岗位。"
+          actionLabel="重试" onAction={handleSyncDomesticPool} />
+      )}
+      {!tracked && offlineMode && selectedJob && (
+        <AlertBanner tone="error" message="未能更新岗位，已保留上次结果。" actionLabel="重新连接" onAction={onDataChanged} />
+      )}
       {actionError && (
         <AlertBanner tone="error" message={actionError} onDismiss={() => setActionError(null)} />
       )}
@@ -409,12 +449,26 @@ export function JdMatchPage({
       {tracked && !application ? (
         <EmptyState title="暂时找不到这条投递记录" action="返回推荐" onAction={browse} />
       ) : !tracked && !selectedJob ? (
-        loading || (!filtered && (syncingPool || syncPending)) ? (
-          <div className="flex h-64 items-center justify-center"><Spinner aria-label="加载岗位" /></div>
+        offlineMode && direct ? (
+          <EmptyState title="企业直连暂不可用" action="查看 Job Radar" onAction={() => changeSource('JOB_RADAR')} />
         ) : offlineMode ? (
           <EmptyState title="暂时无法获取推荐岗位" action="重新连接" onAction={onDataChanged} />
+        ) : loading || (syncing && (!filtered || !radar?.generation)) ? (
+          <div className="flex h-64 items-center justify-center"><Spinner className="deferred-loading" aria-label="加载岗位" /></div>
+        ) : radar?.syncError && !radar.generation ? (
+          <EmptyState title="岗位同步失败" action="重试" onAction={handleSyncDomesticPool} />
+        ) : filters.companies?.length === 0 ? (
+          <EmptyState title="还没有关注企业" action="查看全部企业" onAction={() => changeFilters({ companies: undefined })} />
         ) : filtered ? (
           <EmptyState title="没有符合筛选条件的岗位" action="清除筛选" onAction={clearFilters} />
+        ) : direct ? (
+          <EmptyState title="暂无企业直连岗位" action="查看 Job Radar" onAction={() => changeSource('JOB_RADAR')} />
+        ) : radar?.generation ? (
+          <EmptyState
+            title="近 48 小时未发现符合条件的岗位"
+            action="包含待核实岗位"
+            onAction={() => changeFilters({ includeStale: true })}
+          />
         ) : (
           <EmptyState title="还没有推荐岗位" action="同步国内技术岗" onAction={handleSyncDomesticPool} />
         )
@@ -424,18 +478,18 @@ export function JdMatchPage({
             ref={listRef}
             aria-label={tracked ? '已跟进岗位' : '岗位列表'}
             aria-busy={loading}
-            className={`min-w-0 md:sticky md:top-[88px] ${showDetail ? 'hidden md:block' : ''}`}
+            className={`min-w-0 scroll-mt-20 md:sticky md:top-[88px] ${showDetail ? 'hidden md:block' : ''}`}
           >
             <Card shadow="sm">
               <CardHeader className="justify-between px-5 text-small text-default-500">
-                <span>{tracked ? applications.length : recommendations.length} 个岗位</span>
+                <span>{(tracked ? applications.length : radar?.total ?? recommendations.length).toLocaleString('zh-CN')} 个岗位</span>
                 <span className="relative">
                   {loading && !tracked && <Spinner className="deferred-loading absolute -left-7" size="sm" />}
-                  {tracked ? '投递进度' : '匹配度'}
+                  {statusLabel}
                 </span>
               </CardHeader>
               <Divider />
-              <CardBody className="gap-1 p-2 md:max-h-[calc(100dvh-221px)]">
+              <CardBody ref={listBodyRef} className="gap-1 p-2 md:max-h-[calc(100dvh-256px)]">
                 {tracked ? applications.map((app, index) => (
                   <JobRow
                     key={`application-${app.id}`}
@@ -449,18 +503,37 @@ export function JdMatchPage({
                   />
                 )) : recommendations.map((job, index) => (
                   <JobRow
-                    key={`pool-${job.id}`}
+                    key={`${job.source}-${job.id}`}
                     id={job.id}
                     index={index}
                     selected={job.id === selectedJob?.id}
                     title={job.title}
-                    summary={[job.organization, cityName(job.city), job.salaryRange].filter(Boolean).join(' · ')}
-                    status={`${job.matchScore}%`}
+                    summary={[job.organization, jobCities(job), job.salaryRange].filter(Boolean).join(' · ')}
+                    status={jobStatus(job, personalized, applied.sort)}
                     saved={job.alreadyTrackedApplicationId !== null}
                     onClick={() => switchDetail({ applicationId: null, detailOpen: true }, job.id)}
                   />
                 ))}
               </CardBody>
+              {!tracked && radar && radar.total > radar.size && (
+                <CardFooter className="justify-center pt-1">
+                  <Pagination
+                    aria-label="岗位分页"
+                    isCompact
+                    showControls
+                    size="sm"
+                    siblings={0}
+                    page={radar.page}
+                    total={Math.ceil(radar.total / radar.size)}
+                    onChange={(page) => {
+                      changeFilters({ page });
+                      if (window.matchMedia('(max-width: 767px)').matches) {
+                        listRef.current?.scrollIntoView({ block: 'start' });
+                      }
+                    }}
+                  />
+                </CardFooter>
+              )}
             </Card>
           </section>
 
@@ -490,9 +563,18 @@ export function JdMatchPage({
                         {selectedJob.title}
                       </h2>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-default-500">
-                        <span className="font-medium text-foreground">{selectedJob.organization}</span>
-                        <span className="flex items-center gap-1"><MapPin size={14} />{cityName(selectedJob.city)}</span>
-                        <span>{APPLICATION_TYPE_LABELS[selectedJob.applicationType]}</span>
+                        <span className="inline-flex max-w-full items-center gap-1 font-medium text-foreground">
+                          {selectedJob.organization}
+                          {isCatalogJob(selectedJob) && (
+                            <CompanyStar
+                              company={selectedJob.organization}
+                              starred={starred.includes(selectedJob.organization)}
+                              onToggle={toggleStar}
+                            />
+                          )}
+                        </span>
+                        <span className="flex items-center gap-1"><MapPin size={14} className="shrink-0" />{jobCities(selectedJob)}</span>
+                        <span>{jobType(selectedJob, false)}</span>
                         {selectedJob.salaryRange && <span className="font-medium text-primary">{selectedJob.salaryRange}</span>}
                       </div>
                     </div>
@@ -514,20 +596,25 @@ export function JdMatchPage({
                       </Button>
                     )}
                   </div>
-                  <SkillSummary match={selectedJob} />
+                  {isCatalogJob(selectedJob) && <RadarMetadata job={selectedJob} />}
+                  {personalized ? <SkillSummary match={selectedJob} /> : selectedJob.skills.length > 0 && (
+                    <dl><SkillRow label="岗位技能" skills={selectedJob.skills} color="primary" /></dl>
+                  )}
                   <Divider />
                   <div>
                     <h3 className="mb-3 font-semibold">岗位描述</h3>
                     <p className="whitespace-pre-wrap text-[15px] leading-[1.9] text-default-600">{selectedJob.description}</p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 text-small text-default-500">
-                    {selectedJob.sourceUrl ? (
-                      <Link isExternal href={selectedJob.sourceUrl} size="sm" className="gap-1">
-                        {JOB_SOURCE_LABELS[selectedJob.source]} <ArrowUpRight size={14} />
-                      </Link>
-                    ) : JOB_SOURCE_LABELS[selectedJob.source]}
-                    <span>{formatTimestamp(selectedJob.fetchedAt)} 同步</span>
-                  </div>
+                  {!isCatalogJob(selectedJob) && (
+                    <div className="flex flex-wrap items-center gap-3 text-small text-default-500">
+                      {selectedJob.sourceUrl ? (
+                        <Link isExternal href={selectedJob.sourceUrl} size="sm" className="gap-1">
+                          {JOB_SOURCE_LABELS[selectedJob.source]} <ArrowUpRight size={14} />
+                        </Link>
+                      ) : selectedJob.source === 'CURATED_CHINA_CAMPUS' ? '内置示例' : JOB_SOURCE_LABELS[selectedJob.source]}
+                      <span>{formatTimestamp(selectedJob.fetchedAt)} 同步</span>
+                    </div>
+                  )}
                 </CardBody>
               </Card>
             )}
@@ -653,6 +740,78 @@ export function JdMatchPage({
   );
 }
 
+const shortType = { JOB: '校招', INTERNSHIP: '实习', GRAD_SCHOOL: '申研' };
+
+function isCatalogJob(job: FeedJob): job is RadarJob {
+  return job.source === 'JOB_RADAR' || job.source === 'DIRECT';
+}
+
+function jobType(job: FeedJob, short: boolean) {
+  if (job.source === 'DIRECT' && job.applicationType === 'JOB') return '全职';
+  return (short ? shortType : APPLICATION_TYPE_LABELS)[job.applicationType];
+}
+
+function jobStatus(job: FeedJob, personalized: boolean, sort?: RadarFilters['sort']) {
+  if (isCatalogJob(job)) {
+    if (!job.recent) return '待核实';
+    if (sort === 'deadline' && job.deadline) return job.deadline.slice(5, 10);
+    if (sort === 'latest') {
+      return new Date(job.firstSeenAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
+    }
+  }
+  return personalized ? `${job.matchScore}%` : jobType(job, true);
+}
+
+function jobCities(job: FeedJob) {
+  return isCatalogJob(job) && job.cities.length
+    ? job.cities.map(cityName).join('、')
+    : cityName(job.city);
+}
+
+function CompanyStar({ company, starred, onToggle }: {
+  company: string;
+  starred: boolean;
+  onToggle: (company: string) => void;
+}) {
+  const label = starred ? '取消关注' : '关注企业';
+  return (
+    <Tooltip content={label}>
+      <Button
+        isIconOnly
+        size="sm"
+        variant="light"
+        color={starred ? 'warning' : 'default'}
+        aria-pressed={starred}
+        aria-label={`${label} ${company}`}
+        onPress={() => onToggle(company)}
+      >
+        <Star size={17} fill={starred ? 'currentColor' : 'none'} />
+      </Button>
+    </Tooltip>
+  );
+}
+
+function RadarMetadata({ job }: { job: RadarJob }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-default-500">
+      {job.source === 'DIRECT' && <Chip size="sm" color="primary" variant="flat">企业直连</Chip>}
+      {job.sourceUrl && (
+        <Link isExternal href={job.sourceUrl} size="sm" className="gap-1">
+          招聘原文 <ArrowUpRight size={14} />
+        </Link>
+      )}
+      {!job.recent && <Chip size="sm" variant="flat" color="warning">待核实</Chip>}
+      {job.category && <span>{job.category}</span>}
+      {job.degree && <span>{job.degree}</span>}
+      {job.graduateYear && <span>{job.graduateYear} 届</span>}
+      {job.publishedAt && <span>发布 {job.publishedAt.slice(0, 10)}</span>}
+      <span>首次发现 {formatTimestamp(job.firstSeenAt)}</span>
+      <span>最近观测 {formatTimestamp(job.lastSeenAt)}</span>
+      {job.deadline && <span className="text-foreground">截止 {job.deadline.slice(0, 10)}</span>}
+    </div>
+  );
+}
+
 function cityName(city: string) {
   return DOMESTIC_CITY_CHIPS.find((option) => option.value === city)?.label ?? city;
 }
@@ -699,7 +858,7 @@ function JobRow({ id, index, selected, title, summary, status, saved, onClick }:
   );
 }
 
-function SkillSummary({ match }: { readonly match: JobPoolRecommendationResponse | MatchReportResponse }) {
+function SkillSummary({ match }: { readonly match: FeedJob | MatchReportResponse }) {
   return (
     <div className="space-y-4">
       <Progress label="岗位匹配度" showValueLabel value={match.matchScore} size="sm" color="primary" />
