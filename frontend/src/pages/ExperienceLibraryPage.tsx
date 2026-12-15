@@ -169,7 +169,6 @@ export function ExperienceLibraryPage({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
-          disableAnimation
           aria-label="按经历类别筛选"
           color="primary"
           radius="full"
@@ -211,7 +210,7 @@ export function ExperienceLibraryPage({
           <EmptyState title="从简历中提取第一段经历" action="导入简历" onAction={onOpenResumeImport} />
         )
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div data-page-body className="grid gap-5 md:grid-cols-2">
           {cards.map((card) => (
             <Card as="article" key={card.id} shadow="sm">
               <CardBody className="p-5 sm:p-6">

@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { motion } from 'framer-motion';
 import {
   Button,
   Card,
@@ -57,6 +59,7 @@ import type {
 } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { AiModeBadge } from '../components/AiModeBadge';
+import { reveal } from '../lib/motion';
 import { useApplicationData } from '../hooks/useApplicationData';
 import type { TrackJob } from '../hooks/useJobPoller';
 import { AlertBanner } from '../components/AlertBanner';
@@ -80,6 +83,7 @@ export interface JobView {
 }
 
 interface JdMatchPageProps {
+  readonly active: boolean;
   readonly applications: readonly ApplicationSummaryResponse[];
   readonly experiences: readonly ExperienceCardResponse[];
   readonly refreshToken: number;
@@ -93,6 +97,7 @@ interface JdMatchPageProps {
 }
 
 export function JdMatchPage({
+  active,
   applications,
   experiences,
   refreshToken,
@@ -109,6 +114,7 @@ export function JdMatchPage({
   const listRef = useRef<HTMLElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
+  const titleFlight = useRef<ViewTransition | null>(null);
   const [poolId, setPoolId] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [offlineMode, setOfflineMode] = useState<boolean>(false);
@@ -175,10 +181,40 @@ export function JdMatchPage({
     detail.scrollTop = 0;
   }, [view]);
 
+  useLayoutEffect(() => {
+    if (!active) titleFlight.current?.skipTransition();
+  }, [active]);
+
   const switchDetail = (next: JobView, jobId?: number) => {
-    if (next.detailOpen) listScroll.current = window.scrollY;
-    if (jobId !== undefined) setPoolId(jobId);
-    onViewChange(next);
+    const mobile = window.matchMedia('(max-width: 767px)').matches;
+    if (mobile && next.detailOpen) listScroll.current = window.scrollY;
+    const update = () => {
+      if (jobId !== undefined) setPoolId(jobId);
+      onViewChange(next);
+    };
+
+    if (!mobile || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      update();
+      reveal(mobile && !next.detailOpen ? listRef.current : detailRef.current);
+      return;
+    }
+
+    titleFlight.current?.skipTransition();
+    const id = jobId ?? next.applicationId ?? selectedJob?.id;
+    const title = listRef.current?.querySelector<HTMLElement>(`[data-job-id="${id}"] .job-title`);
+    if (title) title.style.viewTransitionName = 'job-title';
+    const flight = document.startViewTransition(() => {
+      flushSync(update);
+      const content = next.detailOpen ? detailRef.current?.querySelector('article') : listRef.current;
+      content?.animate([{ opacity: 0.45 }, { opacity: 0.45, offset: 0.32 }, { opacity: 1 }], {
+        duration: 265
+      });
+    });
+    titleFlight.current = flight;
+    void flight.finished.then(() => {
+      title?.style.removeProperty('view-transition-name');
+      if (titleFlight.current === flight) titleFlight.current = null;
+    });
   };
 
   const handleSyncDomesticPool = async () => {
@@ -314,7 +350,6 @@ export function JdMatchPage({
             <h1 className="page-title">已跟进岗位</h1>
           ) : (
             <Tabs
-              disableAnimation
               aria-label="意向城市"
               color="primary"
               variant="light"
@@ -384,7 +419,7 @@ export function JdMatchPage({
           <EmptyState title="还没有推荐岗位" action="同步国内技术岗" onAction={handleSyncDomesticPool} />
         )
       ) : (
-        <div className="grid items-start gap-5 md:grid-cols-[minmax(295px,35%)_minmax(0,1fr)]">
+        <div data-page-body className="grid items-start gap-5 md:grid-cols-[minmax(295px,35%)_minmax(0,1fr)]">
           <section
             ref={listRef}
             aria-label={tracked ? '已跟进岗位' : '岗位列表'}
@@ -401,18 +436,22 @@ export function JdMatchPage({
               </CardHeader>
               <Divider />
               <CardBody className="gap-1 p-2 md:max-h-[calc(100dvh-221px)]">
-                {tracked ? applications.map((app) => (
+                {tracked ? applications.map((app, index) => (
                   <JobRow
-                    key={app.id}
+                    key={`application-${app.id}`}
+                    id={app.id}
+                    index={index}
                     selected={app.id === applicationId}
                     title={app.targetTitle}
                     summary={app.organization}
                     status={STAGE_PRESENTATION[app.stage].label}
                     onClick={() => switchDetail({ applicationId: app.id, detailOpen: true })}
                   />
-                )) : recommendations.map((job) => (
+                )) : recommendations.map((job, index) => (
                   <JobRow
-                    key={job.id}
+                    key={`pool-${job.id}`}
+                    id={job.id}
+                    index={index}
                     selected={job.id === selectedJob?.id}
                     title={job.title}
                     summary={[job.organization, cityName(job.city), job.salaryRange].filter(Boolean).join(' · ')}
@@ -425,7 +464,7 @@ export function JdMatchPage({
             </Card>
           </section>
 
-          <div ref={detailRef} className={`min-w-0 md:-m-2 md:max-h-[calc(100dvh-160px)] md:overflow-y-auto md:p-2 ${showDetail ? '' : 'hidden md:block'}`}>
+          <div ref={detailRef} className={`job-panel min-w-0 md:-m-2 md:max-h-[calc(100dvh-160px)] md:overflow-y-auto md:p-2 ${showDetail ? '' : 'hidden md:block'}`}>
             <button onClick={() => switchDetail({ applicationId, detailOpen: false })} className="mb-4 flex items-center gap-2 text-sm text-primary md:hidden">
               <ArrowLeft size={16} /> 返回列表
             </button>
@@ -619,6 +658,8 @@ function cityName(city: string) {
 }
 
 interface JobRowProps {
+  readonly id: number;
+  readonly index: number;
   readonly selected: boolean;
   readonly title: string;
   readonly summary: string;
@@ -627,34 +668,41 @@ interface JobRowProps {
   readonly onClick: () => void;
 }
 
-function JobRow({ selected, title, summary, status, saved, onClick }: JobRowProps) {
+function JobRow({ id, index, selected, title, summary, status, saved, onClick }: JobRowProps) {
   return (
-    <Card
-      isPressable
-      disableAnimation
-      shadow="none"
-      onPress={onClick}
-      aria-current={selected}
-      className={`w-full shrink-0 ${selected ? 'md:bg-primary-50' : ''}`}
+    <motion.div
+      className="shrink-0"
+      layout="position"
+      layoutDependency={index}
+      transition={{ duration: 0.22, ease: [0.22, 0.75, 0.16, 1] }}
     >
-      <CardBody className="flex-row items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-semibold">{title}</span>
-            {saved && <Bookmark size={14} aria-label="已跟进" fill="currentColor" className="shrink-0 text-primary" />}
+      <Card
+        isPressable
+        shadow="none"
+        onPress={onClick}
+        aria-current={selected}
+        data-job-id={id}
+        className={`w-full ${selected ? 'md:bg-primary-50' : ''}`}
+      >
+        <CardBody className="flex-row items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="job-title truncate text-[15px] font-semibold">{title}</span>
+              {saved && <Bookmark size={14} aria-label="已跟进" fill="currentColor" className="shrink-0 text-primary" />}
+            </div>
+            <p className="mt-1 truncate text-small text-default-500">{summary}</p>
           </div>
-          <p className="mt-1 truncate text-small text-default-500">{summary}</p>
-        </div>
-        <Chip size="sm" variant="flat" color={selected ? 'primary' : 'default'}>{status}</Chip>
-      </CardBody>
-    </Card>
+          <Chip size="sm" variant="flat" color={selected ? 'primary' : 'default'}>{status}</Chip>
+        </CardBody>
+      </Card>
+    </motion.div>
   );
 }
 
 function SkillSummary({ match }: { readonly match: JobPoolRecommendationResponse | MatchReportResponse }) {
   return (
     <div className="space-y-4">
-      <Progress disableAnimation label="岗位匹配度" showValueLabel value={match.matchScore} size="sm" color="primary" />
+      <Progress label="岗位匹配度" showValueLabel value={match.matchScore} size="sm" color="primary" />
       <dl className="space-y-3 text-sm">
         <SkillRow label="已匹配" skills={match.matchedSkills} color="primary" />
         <SkillRow label="待补充" skills={match.missingSkills} color="warning" />
@@ -767,7 +815,7 @@ function MatchReport({ application, experiences, report, error, onOpenInPipeline
       {loading ? (
         <div className="space-y-4">
           {application.latestMatchScore !== null && (
-            <Progress disableAnimation label="岗位匹配度" showValueLabel value={application.latestMatchScore} size="sm" color="primary" />
+            <Progress label="岗位匹配度" showValueLabel value={application.latestMatchScore} size="sm" color="primary" />
           )}
           <Skeleton disableAnimation className="h-6 w-3/4 rounded-medium" />
           <Skeleton disableAnimation className="h-6 w-1/2 rounded-medium" />

@@ -31,6 +31,7 @@ import type {
   ApplicationSummaryResponse
 } from '../api/types';
 import { AiModeBadge } from '../components/AiModeBadge';
+import { reveal } from '../lib/motion';
 import { useApplicationData } from '../hooks/useApplicationData';
 import type { TrackJob } from '../hooks/useJobPoller';
 import { AlertBanner } from '../components/AlertBanner';
@@ -178,11 +179,10 @@ export function PipelinePrepPage({
       ) : (
         <>
           <Tabs
-            disableAnimation
             aria-label="选择投递阶段"
             fullWidth
             className="sm:hidden"
-            classNames={{ tabList: 'gap-0', tab: 'px-0 data-[selected=true]:bg-background data-[selected=true]:shadow-small' }}
+            classNames={{ tabList: 'gap-0', tab: 'px-0' }}
             size="sm"
             selectedKey={selected.stage}
             onSelectionChange={(key) => {
@@ -200,6 +200,7 @@ export function PipelinePrepPage({
           </Tabs>
 
           <div
+            data-page-body
             ref={boardRef}
             aria-label="投递阶段"
             className={`grid grid-cols-1 gap-3 overflow-auto p-1 pb-3 sm:max-h-96 sm:auto-cols-[minmax(10rem,1fr)] sm:grid-flow-col sm:grid-cols-none xl:auto-cols-fr ${
@@ -328,6 +329,11 @@ function ApplicationDetails({
   const result = useApplicationData(application.id, refreshToken, getApplicationDetail);
   const detail = result?.data;
   const panel = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const animation = reveal(panel.current);
+    return () => animation?.cancel();
+  }, [application.id]);
 
   useLayoutEffect(() => {
     const element = panel.current;

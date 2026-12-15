@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar, Button, Navbar, NavbarBrand, NavbarContent, NavbarItem, Tab, Tabs } from '@heroui/react';
 import { ChevronDown, Upload, UserRound } from 'lucide-react';
 import {
@@ -14,6 +14,7 @@ import { JobStatusStrip } from './components/JobStatusStrip';
 import { ProfileDrawer } from './components/ProfileSection';
 import { ResumeImportModal } from './components/ResumeImportModal';
 import { useJobPoller } from './hooks/useJobPoller';
+import { reveal } from './lib/motion';
 import { initialsForName } from './lib/validation';
 import { AnalyticsObservabilityPage } from './pages/AnalyticsObservabilityPage';
 import { ExperienceLibraryPage } from './pages/ExperienceLibraryPage';
@@ -27,6 +28,8 @@ const JOB_LIST: JobView = { applicationId: null, detailOpen: false };
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('match');
+  const previousTab = useRef(activeTab);
+  const workspace = useRef<HTMLElement>(null);
   const [visited, setVisited] = useState<readonly TabId[]>(['match']);
   const [selectedApplicationId, setSelectedApplicationId] = useState<number | null>(null);
   const [jobView, setJobView] = useState<JobView>(JOB_LIST);
@@ -55,7 +58,14 @@ export default function App() {
   };
 
   useLayoutEffect(() => {
+    const previous = previousTab.current;
+    if (previous === activeTab) return;
+    previousTab.current = activeTab;
     window.scrollTo(0, 0);
+    const panel = workspace.current?.querySelector<HTMLElement>(':scope > div:not([hidden]) [data-page-body]');
+    const direction = Math.sign(ALL_TABS.indexOf(activeTab) - ALL_TABS.indexOf(previous));
+    const animation = reveal(panel ?? null, direction * 14);
+    return () => animation?.cancel();
   }, [activeTab]);
 
   const browseJobs = () => {
@@ -113,7 +123,6 @@ export default function App() {
 
   const navigation = (
     <Tabs
-      disableAnimation
       aria-label="主导航"
       color="primary"
       radius="full"
@@ -184,9 +193,10 @@ export default function App() {
           <JobStatusStrip jobs={trackedJobs} onDismiss={dismissJob} />
         </aside>
       )}
-      <main key={workspaceKey} className="workspace min-h-[calc(100svh-7.25rem)] flex-1 py-4 sm:py-7 md:min-h-[calc(100svh-4rem)]">
+      <main ref={workspace} key={workspaceKey} className="workspace min-h-[calc(100svh-7.25rem)] flex-1 py-4 sm:py-7 md:min-h-[calc(100svh-4rem)]">
         <div hidden={activeTab !== 'match'}>
           <JdMatchPage
+            active={activeTab === 'match'}
             applications={applications ?? []}
             experiences={experiences ?? []}
             refreshToken={refreshToken}
