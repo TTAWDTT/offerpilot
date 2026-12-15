@@ -119,8 +119,8 @@ public class MatchService {
 				.comparingInt((ExperienceCard card) -> overlapCount(cardTerms.get(card.getId()), requiredTerms)).reversed()
 				.thenComparing(ExperienceCard::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
 				.thenComparing(ExperienceCard::getId, Comparator.nullsLast(Comparator.reverseOrder())));
-		List<ExperienceCard> selected = rankedCards.subList(0, Math.min(topN, rankedCards.size()));
-		List<Long> selectedIds = selected.stream().map(ExperienceCard::getId).toList();
+		var resume = new ResumeTailoring(aiGateway, jsonCodec).select(application, rankedCards, topN, extraction.mode());
+		List<Long> selectedIds = resume.cards().stream().map(ExperienceCard::getId).toList();
 
 		MatchReport report = new MatchReport();
 		report.setApplicationId(application.getId());
@@ -128,8 +128,8 @@ public class MatchService {
 		report.setMatchedSkillsJson(jsonCodec.toJson(matchedSkills));
 		report.setMissingSkillsJson(jsonCodec.toJson(missingSkills));
 		report.setSelectedCardIdsJson(jsonCodec.toJson(selectedIds));
-		report.setTailoredResumeMarkdown(tailoredResumeBuilder.build(application, profile, List.copyOf(selected)));
-		report.setAiMode(extraction.mode());
+		report.setTailoredResumeMarkdown(tailoredResumeBuilder.build(application, profile, resume.cards(), resume.rewrites()));
+		report.setAiMode(resume.mode());
 		return matchReportRepository.save(report);
 	}
 
