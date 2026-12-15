@@ -116,6 +116,22 @@ final class LiveFeedSupport {
 		return "China";
 	}
 
+	static String canonicalCity(String value) {
+		String trimmed = TextUtil.trimToNull(value);
+		if (trimmed == null) {
+			return null;
+		}
+		String lower = trimmed.toLowerCase(Locale.ROOT);
+		for (String[] city : CITIES) {
+			if (lower.equals(city[0])
+					|| trimmed.equals(city[1])
+					|| lower.equals(city[2].toLowerCase(Locale.ROOT))) {
+				return city[2].toLowerCase(Locale.ROOT);
+			}
+		}
+		return lower;
+	}
+
 	static ApplicationType inferType(String text) {
 		String lower = text == null ? "" : text.toLowerCase(Locale.ROOT);
 		if (lower.contains("intern") || lower.contains("\u5b9e\u4e60")) {

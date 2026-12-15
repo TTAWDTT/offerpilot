@@ -98,6 +98,40 @@ class JobPoolRecommendationServiceTest {
 	}
 
 	@Test
+	void normalizesChineseAndEnglishCityAliasesForBoostAndFilter() {
+		JobPoolItem shanghaiJob = item(1L, "Java", "Java", "Shanghai", "Java", List.of("Java", "SQL"));
+		when(itemRepository.findByWorkspaceIdAndActiveTrueOrderByFetchedAtDescIdDesc("default"))
+				.thenReturn(List.of(shanghaiJob));
+		when(profileRepository.findById("default")).thenReturn(Optional.of(profile(
+				List.of("Java"), List.of("\u4e0a\u6d77"), List.of(), "")));
+
+		List<JobPoolRecommendationResponse> chineseProfile = service.recommendations("default", null, null, null);
+
+		assertThat(chineseProfile).singleElement().satisfies(result -> {
+			assertThat(result.cityMatched()).isTrue();
+			assertThat(result.matchScore()).isEqualTo(60);
+		});
+		assertThat(service.recommendations("default", "\u4e0a\u6d77", null, null))
+				.extracting(JobPoolRecommendationResponse::id)
+				.containsExactly(1L);
+		assertThat(service.recommendations("default", "Shanghai", null, null))
+				.extracting(JobPoolRecommendationResponse::id)
+				.containsExactly(1L);
+
+		when(profileRepository.findById("default")).thenReturn(Optional.of(profile(
+				List.of("Java"), List.of("Shanghai"), List.of(), "")));
+		List<JobPoolRecommendationResponse> englishProfile = service.recommendations("default", null, null, null);
+		assertThat(englishProfile.get(0).cityMatched()).isTrue();
+		assertThat(englishProfile.get(0).matchScore()).isEqualTo(chineseProfile.get(0).matchScore());
+
+		when(profileRepository.findById("default")).thenReturn(Optional.of(profile(
+				List.of("Java"), List.of("\u5317\u4eac"), List.of(), "")));
+		JobPoolRecommendationResponse otherCity = service.recommendations("default", null, null, null).get(0);
+		assertThat(otherCity.cityMatched()).isFalse();
+		assertThat(otherCity.matchScore()).isEqualTo(50);
+	}
+
+	@Test
 	void reportsAlreadyTrackedApplicationIdByExactSnapshot() {
 		ApplicationRecord application = new ApplicationRecord();
 		application.setId(99L);

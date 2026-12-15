@@ -22,6 +22,17 @@ class JobTitleFilterTest {
 	}
 
 	@Test
+	void canonicalizesCityNamesAndAliases() {
+		assertThat(LiveFeedSupport.canonicalCity(" \u4e0a\u6d77 ")).isEqualTo("shanghai");
+		assertThat(LiveFeedSupport.canonicalCity("Shanghai")).isEqualTo("shanghai");
+		assertThat(LiveFeedSupport.canonicalCity("Xi'an")).isEqualTo("xi'an");
+		assertThat(LiveFeedSupport.canonicalCity("\u897f\u5b89")).isEqualTo("xi'an");
+		assertThat(LiveFeedSupport.canonicalCity("xian")).isEqualTo("xi'an");
+		assertThat(LiveFeedSupport.canonicalCity("Unknown City")).isEqualTo("unknown city");
+		assertThat(LiveFeedSupport.canonicalCity("  ")).isNull();
+	}
+
+	@Test
 	void liveFeedMappingInfersCityTypeAndSkillsAndFiltersTitles() {
 		JobFeedItem item = LiveFeedSupport.toItem(
 				JobPoolSource.V2EX_LIVE,

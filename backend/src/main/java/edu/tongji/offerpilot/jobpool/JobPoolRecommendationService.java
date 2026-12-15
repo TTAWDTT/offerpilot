@@ -59,7 +59,7 @@ public class JobPoolRecommendationService {
 			JobPoolSource sourceFilter,
 			String queryFilter
 	) {
-		String cityNeedle = TextUtil.trimToNull(cityFilter);
+		String cityNeedle = LiveFeedSupport.canonicalCity(cityFilter);
 		String queryNeedle = TextUtil.trimToNull(queryFilter);
 		StudentProfile profile = studentProfileRepository.findById(workspaceId).orElse(null);
 		List<ExperienceCard> cards = experienceCardRepository
@@ -78,9 +78,9 @@ public class JobPoolRecommendationService {
 				userTerms.add(lower(skill));
 			}
 			for (String city : jsonCodec.readStringList(profile.getTargetCitiesJson())) {
-				String normalized = TextUtil.trimToNull(city);
-				if (normalized != null) {
-					targetCities.add(lower(normalized));
+				String canonical = LiveFeedSupport.canonicalCity(city);
+				if (canonical != null) {
+					targetCities.add(canonical);
 				}
 			}
 			List<String> targetRoles = jsonCodec.readStringList(profile.getTargetRolesJson());
@@ -109,7 +109,7 @@ public class JobPoolRecommendationService {
 			if (sourceFilter != null && item.getSource() != sourceFilter) {
 				continue;
 			}
-			if (cityNeedle != null && !cityNeedle.equalsIgnoreCase(nullToEmpty(item.getCity()).trim())) {
+			if (cityNeedle != null && !cityNeedle.equals(LiveFeedSupport.canonicalCity(item.getCity()))) {
 				continue;
 			}
 			List<String> jobSkills = SkillExtractor.normalizeSkills(jsonCodec.readStringList(item.getSkillsJson()));
@@ -140,7 +140,7 @@ public class JobPoolRecommendationService {
 			int baseScore = requiredTerms.isEmpty()
 					? 0
 					: (int) Math.min(100L, Math.max(0L, Math.round(100.0 * covered / requiredTerms.size())));
-			boolean cityMatched = targetCities.contains(lower(nullToEmpty(item.getCity()).trim()));
+			boolean cityMatched = targetCities.contains(LiveFeedSupport.canonicalCity(item.getCity()));
 			int matchScore = Math.min(100, baseScore + (cityMatched ? CITY_MATCH_BOOST : 0));
 			responses.add(new JobPoolRecommendationResponse(
 					item.getId(),
