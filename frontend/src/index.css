@@ -4,6 +4,7 @@
 
 @layer base {
   html {
+    overflow-y: scroll;
     font-family: "Times New Roman", "STZhongsong", "华文中宋", "Songti SC", "STSong", SimSun, serif;
   }
 
@@ -55,5 +56,89 @@
     background-position: right top;
     mask-image: linear-gradient(to right, transparent, #000 40%), linear-gradient(to bottom, #000 46px, transparent 74px);
     mask-composite: intersect;
+  }
+}
+
+.workspace-notices {
+  max-height: 35dvh;
+  overflow-y: auto;
+}
+
+.deferred-loading {
+  animation: reveal-loading 100ms ease-out 160ms backwards;
+}
+
+@keyframes reveal-loading {
+  from { opacity: 0; }
+}
+
+@keyframes content-enter {
+  from { opacity: .45; }
+}
+
+@keyframes page-enter {
+  from {
+    opacity: .55;
+    transform: translateX(var(--entry-offset, 8px));
+  }
+}
+
+main[data-backward="true"] {
+  --entry-offset: -8px;
+}
+
+main.workspace > div:not([hidden]) {
+  animation: page-enter 220ms cubic-bezier(.32, .72, 0, 1);
+}
+
+.content-enter, .workspace-notices {
+  animation: content-enter 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main.workspace > div:not([hidden]), .content-enter, .workspace-notices {
+    animation: content-enter 140ms ease-out;
+  }
+
+  [role="tablist"] [data-slot="cursor"] {
+    transition: none;
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  :root {
+    view-transition-name: none;
+  }
+
+  /* Only the title travels. The list and back button stay live during the transition. */
+  .moving-job .job-title, .job-panel h2 {
+    view-transition-name: job-title;
+  }
+
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-group(job-title) {
+    background: hsl(var(--heroui-content1));
+    animation-duration: 300ms;
+    animation-timing-function: cubic-bezier(.32, .72, 0, 1);
+  }
+
+  ::view-transition-old(job-title) {
+    animation: none;
+  }
+
+  ::view-transition-new(job-title) {
+    opacity: 0;
+    animation: none;
+  }
+
+  .job-panel > article, .job-view section[aria-busy] {
+    animation: reveal-job 290ms ease-out;
+  }
+
+  @keyframes reveal-job {
+    0%, 35% { opacity: .22; }
   }
 }

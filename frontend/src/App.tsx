@@ -27,6 +27,7 @@ const JOB_LIST: JobView = { applicationId: null, detailOpen: false };
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('match');
+  const [backward, setBackward] = useState(false);
   const [visited, setVisited] = useState<readonly TabId[]>(['match']);
   const [selectedApplicationId, setSelectedApplicationId] = useState<number | null>(null);
   const [jobView, setJobView] = useState<JobView>(JOB_LIST);
@@ -48,6 +49,7 @@ export default function App() {
   const { trackedJobs, trackJob, dismissJob } = useJobPoller(bumpRefresh);
 
   const navigate = (page: TabId) => {
+    setBackward(ALL_TABS.indexOf(page) < ALL_TABS.indexOf(activeTab));
     setActiveTab(page);
     if (!visited.includes(page)) {
       setVisited([...visited, page]);
@@ -170,11 +172,17 @@ export default function App() {
       </Navbar>
       <div className="flex justify-center bg-background pb-3 md:hidden">{navigation}</div>
 
-      <main key={workspaceKey} className="workspace flex-1 space-y-5 py-4 sm:py-7">
-        {banner && (
-          <AlertBanner tone={banner.tone} message={banner.message} onDismiss={() => setBanner(null)} />
-        )}
-        <JobStatusStrip jobs={trackedJobs} onDismiss={dismissJob} />
+      {(banner || trackedJobs.length > 0) && (
+        <aside aria-label="工作区通知" className="workspace-notices fixed inset-x-4 bottom-4 z-30 space-y-2 sm:left-auto sm:w-96">
+          {banner && (
+            <div className="rounded-medium bg-background shadow-medium">
+              <AlertBanner tone={banner.tone} message={banner.message} onDismiss={() => setBanner(null)} />
+            </div>
+          )}
+          <JobStatusStrip jobs={trackedJobs} onDismiss={dismissJob} />
+        </aside>
+      )}
+      <main key={workspaceKey} data-backward={backward} className="workspace flex-1 py-4 sm:py-7">
         <div hidden={activeTab !== 'match'}>
           <JdMatchPage
             applications={applications ?? []}
@@ -222,12 +230,15 @@ export default function App() {
             />
           </div>
         )}
-        {activeTab === 'analytics' && (
-          <AnalyticsObservabilityPage
-            refreshToken={refreshToken}
-            onDataChanged={bumpRefresh}
-            onBrowseJobs={browseJobs}
-          />
+        {visited.includes('analytics') && (
+          <div hidden={activeTab !== 'analytics'}>
+            <AnalyticsObservabilityPage
+              refreshToken={refreshToken}
+              active={activeTab === 'analytics'}
+              onDataChanged={bumpRefresh}
+              onBrowseJobs={browseJobs}
+            />
+          </div>
         )}
       </main>
       {profile && (

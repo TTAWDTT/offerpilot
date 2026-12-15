@@ -10,7 +10,7 @@ import {
   CircularProgress,
   Link,
   Progress,
-  Spinner,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -30,6 +30,7 @@ import { EmptyState } from '../components/EmptyState';
 import { STAGE_PRESENTATION, formatTimestamp } from '../lib/validation';
 
 interface AnalyticsObservabilityPageProps {
+  readonly active: boolean;
   readonly refreshToken: number;
   readonly onDataChanged: () => void;
   readonly onBrowseJobs: () => void;
@@ -56,6 +57,7 @@ const JOB_STATUS_LABELS: Readonly<Record<AsyncJobResponse['status'], string>> = 
 };
 
 export function AnalyticsObservabilityPage({
+  active,
   refreshToken,
   onDataChanged,
   onBrowseJobs
@@ -64,14 +66,15 @@ export function AnalyticsObservabilityPage({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
+    if (!active) return;
+    let cancelled = false;
     setLoading(true);
     void Promise.allSettled([
       getAnalyticsFunnel(),
       getObservabilitySummary(),
       listAsyncJobs(20)
     ]).then(([funnel, observability, jobs]) => {
-      if (!active) return;
+      if (cancelled) return;
       setSnapshot({
         funnel: funnel.status === 'fulfilled' ? funnel.value : null,
         observability: observability.status === 'fulfilled' ? observability.value : null,
@@ -80,16 +83,16 @@ export function AnalyticsObservabilityPage({
       setLoading(false);
     });
     return () => {
-      active = false;
+      cancelled = true;
     };
-  }, [refreshToken]);
+  }, [active, refreshToken]);
 
   const funnel = snapshot?.funnel;
   const offline = !funnel && !snapshot?.observability && !snapshot?.jobs;
 
   return (
     <div className="space-y-6" aria-busy={loading}>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-h-8 items-center justify-between gap-3">
         <h1 className="page-title">数据复盘</h1>
         {!offline && (
           <Button
@@ -106,8 +109,9 @@ export function AnalyticsObservabilityPage({
       </div>
 
       {loading && offline ? (
-        <div className="flex justify-center py-16">
-          <Spinner size="sm" aria-label="正在加载复盘数据" />
+        <div className="deferred-loading grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <Skeleton className="h-[450px] rounded-large" />
+          <Skeleton className="h-[380px] rounded-large lg:h-auto" />
         </div>
       ) : !funnel ? (
         <EmptyState title="暂时无法加载复盘数据" action="重新连接" onAction={onDataChanged} />

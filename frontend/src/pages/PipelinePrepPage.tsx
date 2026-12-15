@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Accordion,
   AccordionItem,
@@ -82,11 +82,21 @@ export function PipelinePrepPage({
   const [conflict, setConflict] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<number | null>(null);
   const [drafts, setDrafts] = useState<Record<number, NoteDraft>>({});
+  const boardRef = useRef<HTMLDivElement>(null);
   const selectedCard = useRef<HTMLDivElement>(null);
   const selected = applications?.find((app) => app.id === selectedApplicationId) ?? applications?.[0];
 
-  useEffect(() => {
-    selectedCard.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  useLayoutEffect(() => {
+    const board = boardRef.current;
+    const card = selectedCard.current;
+    if (!board || !card) return;
+    const viewport = board.getBoundingClientRect();
+    const item = card.getBoundingClientRect();
+    // Native scrollIntoView also scrolls the document when the board is partly offscreen.
+    board.scrollBy({
+      left: Math.min(0, item.left - viewport.left) + Math.max(0, item.right - viewport.right),
+      top: Math.min(0, item.top - viewport.top) + Math.max(0, item.bottom - viewport.bottom)
+    });
   }, [selected?.id, selected?.stage]);
 
   const handleStageChange = async (app: ApplicationSummaryResponse, nextStage: ApplicationStage) => {
@@ -184,15 +194,21 @@ export function PipelinePrepPage({
           </Tabs>
 
           <div
+            ref={boardRef}
             aria-label="投递阶段"
             className="grid max-h-64 grid-cols-1 gap-3 overflow-auto p-1 pb-3 sm:max-h-96 sm:snap-x sm:auto-cols-[minmax(10rem,1fr)] sm:grid-flow-col sm:grid-cols-none xl:auto-cols-fr"
           >
             {ALL_STAGES.map((stage) => {
               const items = applications.filter((app) => app.stage === stage);
+              // Mobile stages share one grid cell so the tallest column sets a stable height.
               return (
                 <section
                   key={stage}
-                  className={`min-w-0 snap-start space-y-3 ${!items.length ? 'hidden xl:block' : stage !== selected.stage ? 'hidden sm:block' : ''}`}
+                  className={`min-w-0 snap-start space-y-3 max-sm:col-start-1 max-sm:row-start-1 ${
+                    !items.length ? 'hidden xl:block' : stage !== selected.stage
+                      ? 'max-sm:invisible max-sm:max-h-60 max-sm:overflow-hidden'
+                      : ''
+                  }`}
                 >
                   <h2 className="hidden items-center justify-between gap-2 pr-1 sm:flex">
                     <Chip size="sm" variant="flat" color={stageColor(stage)}>
@@ -273,7 +289,6 @@ export function PipelinePrepPage({
           </div>
 
           <ApplicationDetails
-            key={selected.id}
             application={selected}
             refreshToken={refreshToken}
             draft={drafts[selected.id] ?? EMPTY_DRAFT}
@@ -308,9 +323,8 @@ function ApplicationDetails({
   onDelete
 }: ApplicationDetailsProps) {
   const [detail, setDetail] = useState<ApplicationDetailResponse | null>(null);
-  const [detailError, setDetailError] = useState(false);
-  const [noteError, setNoteError] = useState<string | null>(null);
-  const [savingNote, setSavingNote] = useState(false);
+  const [failedId, setFailedId] = useState<number | null>(null);
+  const pending = detail?.id !== application.id;
 
   useEffect(() => {
     let active = true;
@@ -318,12 +332,12 @@ function ApplicationDetails({
       (data) => {
         if (active) {
           setDetail(data);
-          setDetailError(false);
+          setFailedId(null);
         }
       },
       () => {
         if (active) {
-          setDetailError(true);
+          setFailedId(application.id);
         }
       }
     );
@@ -331,32 +345,6 @@ function ApplicationDetails({
       active = false;
     };
   }, [application.id, refreshToken]);
-
-  const handleAddNote = async () => {
-    const selfRating = draft.selfRating ? Number(draft.selfRating) : null;
-    const validationError = validateInterviewNoteInput({ ...draft, selfRating });
-    if (validationError) {
-      setNoteError(validationError);
-      return;
-    }
-
-    setSavingNote(true);
-    setNoteError(null);
-    try {
-      await createInterviewNote(application.id, {
-        roundName: draft.roundName.trim(),
-        notes: draft.notes.trim(),
-        weakTopics: parseTagList(draft.weakTopics, 15, 60),
-        selfRating
-      });
-      onDraftChange(EMPTY_DRAFT);
-      onDataChanged();
-    } catch (err) {
-      setNoteError(err instanceof Error ? err.message : '保存复盘失败。');
-    } finally {
-      setSavingNote(false);
-    }
-  };
 
   return (
     <Card as="section" shadow="sm">
@@ -389,121 +377,89 @@ function ApplicationDetails({
         </div>
       </CardHeader>
       <Divider />
-      {detailError ? (
+      {failedId === application.id ? (
         <EmptyState title="暂时无法加载岗位详情" action="重试" onAction={onDataChanged} />
-      ) : !detail ? (
-        <div className="flex justify-center py-10">
-          <Spinner size="sm" aria-label="正在加载岗位详情" />
-        </div>
       ) : (
         <CardBody className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[1.35fr_1fr] lg:gap-10">
-          <div className="min-w-0 space-y-6">
-            <div>
-              <h3 className="text-base font-semibold">进度记录</h3>
-              <ol className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
-                {detail.stageHistory.map((entry) => (
-                  <li key={entry.id} className="flex flex-col items-start gap-1">
-                    <Chip size="sm" variant="dot" color={stageColor(entry.toStage)}>
-                      {STAGE_PRESENTATION[entry.toStage].label}
-                    </Chip>
-                    <time className="text-xs text-default-500" dateTime={entry.changedAt}>
-                      {formatTimestamp(entry.changedAt)}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            </div>
+          <div className="relative min-h-16 min-w-0" aria-busy={pending}>
+            {pending && (
+              <div className="deferred-loading absolute inset-x-0 top-5 flex justify-center">
+                <Spinner size="sm" aria-label="正在加载岗位详情" />
+              </div>
+            )}
+            {/* Keep the previous layout while loading without exposing another application’s data. */}
+            {detail && (
+              <div className={pending ? 'invisible space-y-6' : 'content-enter space-y-6'}>
+                <div>
+                  <h3 className="text-base font-semibold">进度记录</h3>
+                  <ol className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
+                    {detail.stageHistory.map((entry) => (
+                      <li key={entry.id} className="flex flex-col items-start gap-1">
+                        <Chip size="sm" variant="dot" color={stageColor(entry.toStage)}>
+                          {STAGE_PRESENTATION[entry.toStage].label}
+                        </Chip>
+                        <time className="text-xs text-default-500" dateTime={entry.changedAt}>
+                          {formatTimestamp(entry.changedAt)}
+                        </time>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
 
-            {detail.prepPacks.length === 0 ? (
-              <div className="space-y-3">
-                <h3 className="text-base font-semibold">岗位描述</h3>
-                <p className="max-h-56 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-default-600">
-                  {detail.description}
-                </p>
-                {(detail.stage === 'SAVED' || detail.stage === 'APPLIED') && (
-                  <p className="text-xs text-default-500">进入笔试或面试阶段后自动生成练习题。</p>
+                {detail.prepPacks.length === 0 ? (
+                  <div className="space-y-3">
+                    <h3 className="text-base font-semibold">岗位描述</h3>
+                    <p className="max-h-56 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-default-600">
+                      {detail.description}
+                    </p>
+                    {(detail.stage === 'SAVED' || detail.stage === 'APPLIED') && (
+                      <p className="text-xs text-default-500">进入笔试或面试阶段后自动生成练习题。</p>
+                    )}
+                  </div>
+                ) : (
+                  detail.prepPacks.map((pack) => (
+                    <div key={pack.id}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-semibold">
+                          {STAGE_PRESENTATION[pack.triggerStage].label}练习题
+                        </h3>
+                        <AiModeBadge mode={pack.aiMode} />
+                        <time className="ml-auto text-xs text-default-500" dateTime={pack.generatedAt}>
+                          {formatTimestamp(pack.generatedAt)}
+                        </time>
+                      </div>
+                      <Accordion selectionMode="multiple">
+                        {pack.questions.map((question, index) => (
+                          <AccordionItem
+                            key={index}
+                            aria-label={question.question}
+                            title={`${index + 1}. ${question.question}`}
+                            subtitle={question.focusTopic}
+                          >
+                            <div className="space-y-2 pb-2 text-sm leading-6 text-default-600">
+                              <p><strong className="mr-2 text-foreground">考察点</strong>{question.rationale}</p>
+                              <p><strong className="mr-2 text-foreground">作答思路</strong>{question.suggestedApproach}</p>
+                            </div>
+                          </AccordionItem>
+                        ))}
+                      </Accordion>
+                    </div>
+                  ))
                 )}
               </div>
-            ) : (
-              detail.prepPacks.map((pack) => (
-                <div key={pack.id}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-semibold">
-                      {STAGE_PRESENTATION[pack.triggerStage].label}练习题
-                    </h3>
-                    <AiModeBadge mode={pack.aiMode} />
-                    <time className="ml-auto text-xs text-default-500" dateTime={pack.generatedAt}>
-                      {formatTimestamp(pack.generatedAt)}
-                    </time>
-                  </div>
-                  <Accordion selectionMode="multiple">
-                    {pack.questions.map((question, index) => (
-                      <AccordionItem
-                        key={index}
-                        aria-label={question.question}
-                        title={`${index + 1}. ${question.question}`}
-                        subtitle={question.focusTopic}
-                      >
-                        <div className="space-y-2 pb-2 text-sm leading-6 text-default-600">
-                          <p><strong className="mr-2 text-foreground">考察点</strong>{question.rationale}</p>
-                          <p><strong className="mr-2 text-foreground">作答思路</strong>{question.suggestedApproach}</p>
-                        </div>
-                      </AccordionItem>
-                    ))}
-                  </Accordion>
-                </div>
-              ))
             )}
           </div>
           <div className="min-w-0">
             <h3 className="text-base font-semibold">面试复盘</h3>
-            <form
-              className="mt-4 space-y-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleAddNote();
-              }}
-            >
-              <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
-                <Input
-                  isRequired
-                  aria-label="面试轮次"
-                  placeholder="面试轮次"
-                  value={draft.roundName}
-                  onValueChange={(roundName) => onDraftChange({ ...draft, roundName })}
-                />
-                <Select
-                  aria-label="面试自评"
-                  placeholder="自评"
-                  selectedKeys={draft.selfRating ? [draft.selfRating] : []}
-                  onChange={(event) => onDraftChange({ ...draft, selfRating: event.target.value })}
-                >
-                  {['5', '4', '3', '2', '1'].map((value) => (
-                    <SelectItem key={value}>{`${value} 分`}</SelectItem>
-                  ))}
-                </Select>
-              </div>
-              <Textarea
-                isRequired
-                aria-label="复盘内容"
-                minRows={4}
-                placeholder="遇到哪些问题？下次准备怎么答？"
-                value={draft.notes}
-                onValueChange={(notes) => onDraftChange({ ...draft, notes })}
-              />
-              <Input
-                aria-label="薄弱知识点"
-                placeholder="薄弱知识点，用逗号分隔"
-                value={draft.weakTopics}
-                onValueChange={(weakTopics) => onDraftChange({ ...draft, weakTopics })}
-              />
-              {noteError && <AlertBanner tone="error" message={noteError} />}
-              <Button type="submit" color="primary" isLoading={savingNote}>
-                保存复盘
-              </Button>
-            </form>
-            {detail.notes.map((note) => (
-              <article key={note.id} className="mt-5 space-y-2 border-t border-default-200 pt-4 text-sm">
+            <InterviewNoteForm
+              key={application.id}
+              application={application}
+              draft={draft}
+              onDraftChange={onDraftChange}
+              onDataChanged={onDataChanged}
+            />
+            {detail?.notes.map((note) => (
+              <article key={note.id} className={`mt-5 space-y-2 border-t border-default-200 pt-4 text-sm ${pending ? 'invisible' : 'content-enter'}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h4 className="font-medium">{note.roundName}</h4>
                   <span className="text-xs text-default-500">
@@ -521,5 +477,89 @@ function ApplicationDetails({
         </CardBody>
       )}
     </Card>
+  );
+}
+
+function InterviewNoteForm({
+  application,
+  draft,
+  onDraftChange,
+  onDataChanged
+}: Pick<ApplicationDetailsProps, 'application' | 'draft' | 'onDraftChange' | 'onDataChanged'>) {
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
+
+  const handleAddNote = async () => {
+    const selfRating = draft.selfRating ? Number(draft.selfRating) : null;
+    const validationError = validateInterviewNoteInput({ ...draft, selfRating });
+    if (validationError) {
+      setNoteError(validationError);
+      return;
+    }
+
+    setSavingNote(true);
+    setNoteError(null);
+    try {
+      await createInterviewNote(application.id, {
+        roundName: draft.roundName.trim(),
+        notes: draft.notes.trim(),
+        weakTopics: parseTagList(draft.weakTopics, 15, 60),
+        selfRating
+      });
+      onDraftChange(EMPTY_DRAFT);
+      onDataChanged();
+    } catch (err) {
+      setNoteError(err instanceof Error ? err.message : '保存复盘失败。');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  return (
+    <form
+      className="mt-4 space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleAddNote();
+      }}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
+        <Input
+          isRequired
+          aria-label="面试轮次"
+          placeholder="面试轮次"
+          value={draft.roundName}
+          onValueChange={(roundName) => onDraftChange({ ...draft, roundName })}
+        />
+        <Select
+          aria-label="面试自评"
+          placeholder="自评"
+          selectedKeys={draft.selfRating ? [draft.selfRating] : []}
+          onChange={(event) => onDraftChange({ ...draft, selfRating: event.target.value })}
+        >
+          {['5', '4', '3', '2', '1'].map((value) => (
+            <SelectItem key={value}>{`${value} 分`}</SelectItem>
+          ))}
+        </Select>
+      </div>
+      <Textarea
+        isRequired
+        aria-label="复盘内容"
+        minRows={4}
+        placeholder="遇到哪些问题？下次准备怎么答？"
+        value={draft.notes}
+        onValueChange={(notes) => onDraftChange({ ...draft, notes })}
+      />
+      <Input
+        aria-label="薄弱知识点"
+        placeholder="薄弱知识点，用逗号分隔"
+        value={draft.weakTopics}
+        onValueChange={(weakTopics) => onDraftChange({ ...draft, weakTopics })}
+      />
+      {noteError && <AlertBanner tone="error" message={noteError} />}
+      <Button type="submit" color="primary" isLoading={savingNote}>
+        保存复盘
+      </Button>
+    </form>
   );
 }

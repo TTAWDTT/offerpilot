@@ -19,7 +19,7 @@ const JOB_STATUS_LABELS: Readonly<Record<TrackedJob['status'], string>> = {
 export function JobStatusStrip({ jobs, onDismiss }: JobStatusStripProps) {
   if (!jobs.length) return null;
   return (
-    <ul aria-live="polite" className="divide-y divide-default-200 rounded-medium border border-default-200 bg-white px-3">
+    <ul aria-live="polite" className="divide-y divide-default-200 rounded-medium border border-default-200 bg-white px-3 shadow-medium">
       {jobs.map((job) => (
         <JobStatus key={job.jobId} job={job} onDismiss={onDismiss} />
       ))}
