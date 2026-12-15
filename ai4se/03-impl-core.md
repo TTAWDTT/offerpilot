@@ -64,6 +64,15 @@ All personal identifiers and credentials are omitted.
 - **Rejected:** Capping skipped-stage conversion rates at 100 percent (FR-05 defines reached/previous-stage and only mandates zero-safe values), adding a global exception advice in an owned package for invalid enum query parameters (the list endpoints do not define a 400 body in `openapi.yaml`, and the shared handler is locked), and batching the summary counters by loading all workspace rows (the shared repositories expose no batch methods and the current workspace size is small).
 - **Verification (JDK 21):** `-Dtest=ApplicationControllerTest` -> `Tests run: 9`; `-Dtest=DemoControllerTest` -> `Tests run: 3`; full suite `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 32, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS` (4 smoke + 7 experience + 9 application + 3 analytics + 3 demo + 6 profile). `npm --prefix frontend run build` -> TypeScript check and Vite production build succeeded.
 
+### Exchange 7: Stage-to-stage conversion scoping fix (FR-05)
+
+- **Prompt summary:** Fix the funnel reporting 200% conversion when applications skip `ONLINE_ASSESSMENT` and enter `INTERVIEW_1` directly. The numerator must only count applications that reached the previous stage and subsequently reached the current stage, deduplicated by application ID, while cumulative `reachedCount` values stay unchanged.
+- **AI proposal:** Track an ordered visited-stage list per application from `stage_history` (ordered by `changedAt ASC, id ASC`, appending the current stage if needed) in addition to the existing distinct stage set. For every stage after `SAVED`, compute the numerator by counting applications whose first visit to the previous stage occurs before their last visit to the current stage, so the numerator is always a subset of the previous-stage denominator and can never exceed 100%. First-stage conversion remains `reached(SAVED) / totalApplications`.
+- **Revision:** Existing `AnalyticsControllerTest` data already contained the skipped-stage application (`APPLIED -> INTERVIEW_1`). Added the missing `INTERVIEW_1` conversion assertion (`100.0`, i.e. 1/1) and corrected the `APPLIED` assertion from `100.0` to `66.7` (2/3, because one application also skipped `SAVED`).
+- **Accepted:** Ordered advance check with per-application deduplication, unchanged cumulative `reachedCount` semantics, and no frontend change needed since the UI simply renders the API value.
+- **Rejected:** Clamping display values to 100% (would hide the denominator mismatch instead of fixing the formula) and requiring only set intersection without ordering (would count downgrades as forward conversions).
+- **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 32, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Note: the default local `JAVA_HOME` pointed to JDK 24/25, where embedded Artemis fails to initialise; JDK 21 `C:\Users\12458\.jdks\jdk-21.0.13.1+2` was used.
+
 ## Related commit IDs
 
 - Branch base on `main`: `7471953`
@@ -74,3 +83,4 @@ All personal identifiers and credentials are omitted.
 - Student profile module (FR-08): `c55dce6`
 - Idempotent same-stage stale-version fix: `dc7e1d4`
 - Seeded match skill consistency fix: `e6615b4`
+- Funnel stage conversion scoping fix: `55b1fa7`
