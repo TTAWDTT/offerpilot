@@ -1,0 +1,30 @@
+{
+  "fullName": "林澈（示例）",
+  "university": "海岚大学（虚构）",
+  "major": "计算机科学与技术",
+  "graduationYear": 2027,
+  "targetCities": [
+    "上海",
+    "杭州",
+    "北京"
+  ],
+  "targetRoles": [
+    "测试开发",
+    "后端",
+    "推理优化"
+  ],
+  "coreSkills": [
+    "Python",
+    "pytest",
+    "NumPy",
+    "Linux",
+    "PyTorch",
+    "Java",
+    "Spring Boot",
+    "PostgreSQL",
+    "SQL",
+    "Redis"
+  ],
+  "selfIntroduction": "关注计算系统的正确性与性能，擅长把故障复现、自动化测试和性能测量串成可重复的实验。",
+  "links": []
+}
