@@ -106,7 +106,8 @@ export function ResumeImportModal({
             <DrawerHeader className="flex flex-col gap-1 border-b border-default-200">
               <span>导入简历</span>
               <span className="text-tiny font-normal text-default-500">
-                {targetTitle ? `导入经历后，为「${targetTitle}」生成简历` : '解析后的内容会添加到经历库'}
+                {targetTitle ? `导入后为「${targetTitle}」生成简历。` : '解析后会添加到经历库。'}
+                启用模型时，简历文本会发送给模型处理。
               </span>
             </DrawerHeader>
             <DrawerBody className="gap-4 py-5">

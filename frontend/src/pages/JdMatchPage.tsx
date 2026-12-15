@@ -62,6 +62,7 @@ import type {
 import { syncRadar, trackRadarJob, type RadarFilters, type RadarJob } from '../api/radar';
 import { useJobFeed, type FeedJob } from '../hooks/useJobFeed';
 import { RecruitmentCalendar } from '../components/RecruitmentCalendar';
+import { JobAdvisor } from '../components/JobAdvisor';
 import { RadarControls } from '../components/RadarControls';
 import { EmptyState } from '../components/EmptyState';
 import { AiModeBadge } from '../components/AiModeBadge';
@@ -100,6 +101,7 @@ export interface JobView {
 
 interface JdMatchPageProps {
   readonly active: boolean;
+  readonly applicationsLoading: boolean;
   readonly applications: readonly ApplicationSummaryResponse[];
   readonly experiences: readonly ExperienceCardResponse[] | null | undefined;
   readonly pendingJob?: AsyncJobType;
@@ -115,6 +117,7 @@ interface JdMatchPageProps {
 
 export function JdMatchPage({
   active,
+  applicationsLoading,
   applications,
   experiences,
   pendingJob,
@@ -453,7 +456,9 @@ export function JdMatchPage({
         <AlertBanner tone="error" message={actionError} onDismiss={() => setActionError(null)} />
       )}
 
-      {tracked && !application ? (
+      {tracked && applicationsLoading ? (
+        <div className="flex h-64 items-center justify-center"><Spinner className="deferred-loading" aria-label="读取投递" /></div>
+      ) : tracked && !application ? (
         <EmptyState title="暂时找不到这条投递记录" action="返回推荐" onAction={browse} />
       ) : !tracked && !selectedJob ? (
         offlineMode && direct ? (
@@ -490,6 +495,13 @@ export function JdMatchPage({
             <Card shadow="sm">
               <CardHeader className="justify-between px-5 text-small text-default-500">
                 <span>{(tracked ? applications.length : radar?.total ?? recommendations.length).toLocaleString('zh-CN')} 个岗位</span>
+                {!tracked && catalogMode && (
+                  <JobAdvisor
+                    key={refreshToken}
+                    jobs={recommendations.filter(isCatalogJob)}
+                    onSelect={id => switchDetail({ applicationId: null, detailOpen: true }, id)}
+                  />
+                )}
                 <span className="relative">
                   {loading && !tracked && <Spinner className="deferred-loading absolute -left-7" size="sm" />}
                   {statusLabel}
@@ -1007,13 +1019,20 @@ function MatchReport({
             <>
               <SkillSummary match={report} />
               <details className="border-b border-default-200 py-4 text-sm">
-                <summary className="cursor-pointer text-default-600">入选经历（{report.selectedCardIds.length}）</summary>
-                {report.selectedCardIds.map(id => (
-                  <p key={id} className="mt-2">{experiences?.find(card => card.id === id)?.title ?? '经历已移除'}</p>
-                ))}
+                <summary className="cursor-pointer text-default-600">对照经历原文（{report.selectedCardIds.length}）</summary>
+                {report.selectedCardIds.map(id => {
+                  const source = experiences?.find(card => card.id === id);
+                  return source ? (
+                    <div key={id} className="mt-3 space-y-1 leading-6">
+                      <p className="font-semibold">{source.title}</p>
+                      <p className="whitespace-pre-line">{source.summary}</p>
+                      {source.highlights.map((highlight, index) => <p key={index}>· {highlight}</p>)}
+                    </div>
+                  ) : <p key={id} className="mt-2">经历已移除</p>;
+                })}
               </details>
               <div className="my-5 flex flex-wrap items-center justify-between gap-3">
-                <h3 className="font-semibold">定制简历</h3>
+                <h3 className="font-semibold">{report.aiMode === 'LLM' ? 'AI 定制简历草稿' : '定制简历'}</h3>
                 <div className="flex gap-2">
                   <Button size="sm" variant="flat" startContent={copied ? <Check size={14} /> : <Copy size={14} />}
                     onPress={() => void copyMarkdown(report.tailoredResumeMarkdown)}>

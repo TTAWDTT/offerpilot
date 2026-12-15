@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Avatar, Button, Navbar, NavbarBrand, NavbarContent, NavbarItem, Tab, Tabs } from '@heroui/react';
+import { Avatar, Button, Chip, Navbar, NavbarBrand, NavbarContent, NavbarItem, Tab, Tabs, Tooltip } from '@heroui/react';
 import { ChevronDown, Upload, UserRound } from 'lucide-react';
 import {
   getStudentProfile,
   listApplications,
   listExperiences,
+  requestJson,
   resetDemoWorkspace,
   seedDemoWorkspace
 } from './api/client';
@@ -14,6 +15,7 @@ import { JobStatusStrip } from './components/JobStatusStrip';
 import { ProfileDrawer } from './components/ProfileSection';
 import { ResumeImportModal } from './components/ResumeImportModal';
 import { useJobPoller } from './hooks/useJobPoller';
+import { isRecord } from './api/parsers';
 import { reveal } from './lib/motion';
 import { initialsForName } from './lib/validation';
 import { AnalyticsObservabilityPage } from './pages/AnalyticsObservabilityPage';
@@ -26,13 +28,26 @@ const ALL_TABS: readonly TabId[] = ['match', 'experiences', 'pipeline', 'analyti
 
 const JOB_LIST: JobView = { applicationId: null, detailOpen: false };
 
+function parseRuntime(value: unknown) {
+  if (!isRecord(value) || typeof value.sample !== 'boolean') throw new Error('无法读取当前工作区');
+  return {
+    sample: value.sample,
+    model: value.mode === 'LLM' && typeof value.model === 'string' ? value.model : null,
+    companionPort: typeof value.companionPort === 'number' ? value.companionPort : null
+  };
+}
+
 export default function App() {
+  const [runtime, setRuntime] = useState<ReturnType<typeof parseRuntime>>();
   const [activeTab, setActiveTab] = useState<TabId>('match');
   const previousTab = useRef(activeTab);
   const workspace = useRef<HTMLElement>(null);
   const [visited, setVisited] = useState<readonly TabId[]>(['match']);
   const [selectedApplicationId, setSelectedApplicationId] = useState<number | null>(null);
-  const [jobView, setJobView] = useState<JobView>(JOB_LIST);
+  const [jobView, setJobView] = useState<JobView>(() => {
+    const applicationId = Number(new URLSearchParams(location.search).get('application'));
+    return Number.isSafeInteger(applicationId) && applicationId > 0 ? { applicationId, detailOpen: true } : JOB_LIST;
+  });
   const [refreshToken, setRefreshToken] = useState(0);
   const [workspaceKey, setWorkspaceKey] = useState(0);
   const [profile, setProfile] = useState<StudentProfileResponse | null>(null);
@@ -76,6 +91,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = 'zh-CN';
     document.title = 'OfferPilot · 求职与申研';
+    void requestJson('/api/ai/status', parseRuntime).then(setRuntime).catch(() => setRuntime(undefined));
   }, []);
 
   useEffect(() => {
@@ -155,6 +171,12 @@ export default function App() {
             </span>
             OfferPilot
           </button>
+          {runtime?.sample ? (
+            <Chip size="sm" color="secondary" variant="flat" className="ml-2">示例</Chip>
+          ) : runtime?.companionPort && (
+            <a className="ml-3 hidden text-small text-primary lg:inline" target="_blank" rel="noreferrer"
+              href={`http://127.0.0.1:${runtime.companionPort}/?application=1`}>体验 AI 示例</a>
+          )}
         </NavbarBrand>
         <NavbarContent justify="center" className="hidden md:flex">
           <NavbarItem>{navigation}</NavbarItem>
@@ -197,6 +219,7 @@ export default function App() {
         <div hidden={activeTab !== 'match'}>
           <JdMatchPage
             active={activeTab === 'match'}
+            applicationsLoading={applications === undefined}
             applications={applications ?? []}
             experiences={experiences}
             pendingJob={trackedJobs.find(job => job.targetId === jobView.applicationId &&
@@ -254,7 +277,17 @@ export default function App() {
         </div>
       </main>
       {profile && (
-        <footer className="workspace flex justify-end gap-5 border-t border-default-200 py-5 text-xs text-default-500">
+        <footer className="workspace flex flex-wrap items-center justify-end gap-4 border-t border-default-200 py-5 text-xs text-default-500">
+          {runtime?.model && (
+            <Tooltip content="简历、岗位和练习所需内容会交给配置的模型处理">
+              <span className="mr-auto">{runtime.model}</span>
+            </Tooltip>
+          )}
+          {runtime?.companionPort && (
+            <a href={`http://127.0.0.1:${runtime.companionPort}/`} target="_blank" rel="noreferrer" className="text-primary">
+              {runtime.sample ? '打开个人工作区' : '打开示例工作区'}
+            </a>
+          )}
           <button disabled={demoBusy} onClick={() => void changeWorkspace(true)} className="hover:text-foreground">
             载入演示数据
           </button>

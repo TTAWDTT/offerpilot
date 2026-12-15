@@ -18,7 +18,7 @@ import {
   Tabs,
   Textarea
 } from '@heroui/react';
-import { ArrowUpRight, BookOpen, NotebookPen, Trash2 } from 'lucide-react';
+import { ArrowUpRight, BookOpen, MessagesSquare, NotebookPen, Trash2 } from 'lucide-react';
 import {
   ApiClientError,
   createInterviewNote,
@@ -30,6 +30,7 @@ import type {
   ApplicationStage,
   ApplicationSummaryResponse
 } from '../api/types';
+import { InterviewCoach, type PracticeSelection } from '../components/InterviewCoach';
 import { AiModeBadge } from '../components/AiModeBadge';
 import { reveal } from '../lib/motion';
 import { useApplicationData } from '../hooks/useApplicationData';
@@ -328,6 +329,7 @@ function ApplicationDetails({
 }: ApplicationDetailsProps) {
   const result = useApplicationData(application.id, refreshToken, getApplicationDetail);
   const detail = result?.data;
+  const [practice, setPractice] = useState<PracticeSelection | null>(null);
   const panel = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -423,9 +425,20 @@ function ApplicationDetails({
                       {STAGE_PRESENTATION[pack.triggerStage].label}练习题
                     </h3>
                     <AiModeBadge mode={pack.aiMode} />
-                    <time className="ml-auto text-xs text-default-500" dateTime={pack.generatedAt}>
+                    <time className="text-xs text-default-500" dateTime={pack.generatedAt}>
                       {formatTimestamp(pack.generatedAt)}
                     </time>
+                    <Button
+                      size="sm"
+                      variant="flat"
+                      color="primary"
+                      className="ml-auto"
+                      isDisabled={!pack.questions.length}
+                      startContent={<MessagesSquare size={16} />}
+                      onPress={() => setPractice({ pack, index: 0 })}
+                    >
+                      面试教练
+                    </Button>
                   </div>
                   <Accordion selectionMode="multiple">
                     {pack.questions.map((question, index) => (
@@ -438,6 +451,10 @@ function ApplicationDetails({
                         <div className="space-y-2 pb-2 text-sm leading-6 text-default-600">
                           <p><strong className="mr-2 text-foreground">考察点</strong>{question.rationale}</p>
                           <p><strong className="mr-2 text-foreground">作答思路</strong>{question.suggestedApproach}</p>
+                          <Button size="sm" color="primary" variant="flat"
+                            onPress={() => setPractice({ pack, index })}>
+                            练习这题
+                          </Button>
                         </div>
                       </AccordionItem>
                     ))}
@@ -473,6 +490,7 @@ function ApplicationDetails({
           </div>
         </CardBody>
       )}
+      <InterviewCoach selection={practice} onChange={setPractice} />
     </Card>
   );
 }

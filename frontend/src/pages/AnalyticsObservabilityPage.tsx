@@ -25,6 +25,7 @@ import type {
   AsyncJobResponse,
   ObservabilitySummaryResponse
 } from '../api/types';
+import { CareerReviewButton } from '../components/CareerReviewButton';
 import { AiModeBadge } from '../components/AiModeBadge';
 import { EmptyState } from '../components/EmptyState';
 import { STAGE_PRESENTATION, formatTimestamp } from '../lib/validation';
@@ -96,23 +97,26 @@ export function AnalyticsObservabilityPage({
 
   return (
     <div className="space-y-6" aria-busy={loading}>
-      <div className="flex min-h-10 items-center justify-between gap-3">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
         <h1 className="page-title">数据复盘</h1>
-        {(!snapshot || !offline) && (
-          <Button
-            size="sm"
-            variant="flat"
-            color="primary"
-            isLoading={refreshing}
-            startContent={!refreshing && <RefreshCw size={15} />}
-            onPress={() => {
-              setRefreshing(true);
-              onDataChanged();
-            }}
-          >
-            刷新
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {funnel && funnel.totalApplications > 0 && <CareerReviewButton />}
+          {(!snapshot || !offline) && (
+            <Button
+              size="sm"
+              variant="flat"
+              color="primary"
+              isLoading={refreshing}
+              startContent={!refreshing && <RefreshCw size={15} />}
+              onPress={() => {
+                setRefreshing(true);
+                onDataChanged();
+              }}
+            >
+              刷新
+            </Button>
+          )}
+        </div>
       </div>
 
       {loading && offline ? (
