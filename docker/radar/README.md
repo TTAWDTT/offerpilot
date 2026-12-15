@@ -25,10 +25,19 @@ With the packaged backend, run from `backend/`. The working directory determines
 java -jar target/offerpilot-0.1.0-SNAPSHOT.jar \
   --offerpilot.radar.directory=data/radar \
   --offerpilot.radar.sync-script=../docker/radar/sync.py \
+  --offerpilot.radar.boards-script=../docker/radar/boards.py \
   --offerpilot.radar.python=python3
 ```
 
-Configure the sync script to enable manual and hourly refreshes. Omit the script to serve a prebuilt local index offline. Hourly checks can only pick up snapshots published upstream.
+Configure the sync script to enable manual and hourly Job Radar refreshes. Hourly checks can only pick up snapshots published upstream. Configure the boards script for an independent check on startup and every 30 minutes. Omit both scripts to serve prebuilt files offline.
+
+## Employer board pilot
+
+Run a single check from the repository root with `python3 docker/radar/boards.py --directory backend/data/radar`. The script uses the public [Greenhouse Job Board GET API](https://docs.greenhouse.io/job-board.html#list-jobs) for [AXQ Capital](https://job-boards.greenhouse.io/axq), [WorldQuant](https://job-boards.greenhouse.io/worldquant) and [Qube Research & Technologies](https://job-boards.greenhouse.io/quberesearchandtechnologies). It never submits an application.
+
+The pilot selects explicitly labeled technical internships and graduate roles with a mainland location. For international postings the city filter lists matching mainland locations only. A combined internship and graduate posting appears once as an internship, retaining its full title. The script extracts the role and qualifications from these three employers' templates. It uses the original publication date when provided. A programme year alone cannot establish a required graduation year.
+
+`boards.jsonl` records the last successful check and the jobs. `.boards-state.json` retains ETags and local first-seen times by board and posting ID. HTTP 304 confirms previously seen listings. A successful full response replaces that board's listings. A failed board keeps its previous records and timestamps, and appears under `failed` in the header. If all boards fail the script exits unsuccessfully and leaves both files unchanged. Polling can lag the source and a listed vacancy still needs confirmation on the application page.
 
 ## Coverage
 

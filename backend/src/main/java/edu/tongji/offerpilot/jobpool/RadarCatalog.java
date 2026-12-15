@@ -3,7 +3,6 @@ package edu.tongji.offerpilot.jobpool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.tongji.offerpilot.ai.SkillExtractor;
 import edu.tongji.offerpilot.shared.model.ApplicationType;
-import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,23 +21,16 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
-@Component
 class RadarCatalog {
 	private static final Logger LOG = LoggerFactory.getLogger(RadarCatalog.class);
 	private final ObjectMapper mapper;
 	private final Path file;
-	private volatile Snapshot current = new Snapshot(null, null, Map.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+	private volatile Snapshot current = new Snapshot(null, null, Map.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null);
 
-	RadarCatalog(ObjectMapper mapper, @Value("${offerpilot.radar.directory:./data/radar}") String directory) {
+	RadarCatalog(ObjectMapper mapper, Path file) {
 		this.mapper = mapper;
-		this.file = Path.of(directory, "jobs.jsonl");
-	}
-
-	@PostConstruct
-	void start() {
+		this.file = file;
 		if (Files.isRegularFile(file)) {
 			try {
 				reload();
@@ -67,7 +59,7 @@ class RadarCatalog {
 					throw new IOException("Duplicate Job Radar identifier");
 				}
 			}
-			if (jobs.isEmpty()) {
+			if (jobs.isEmpty() && file.getFileName().toString().equals("jobs.jsonl")) {
 				throw new IOException("The new Job Radar catalog is empty");
 			}
 			// Readers must see all records and filter options from the same generation.
@@ -79,7 +71,7 @@ class RadarCatalog {
 	record CalendarEntry(String company, String type, Integer year, List<String> cities,
 			LocalDate start, LocalDate end, String url, LocalDate asOf) {}
 
-	record Header(String generation, Instant asOf, List<CalendarEntry> calendar) {
+	record Header(String generation, Instant asOf, List<CalendarEntry> calendar, List<String> failed) {
 		Header {
 			calendar = calendar == null ? List.of() : List.copyOf(calendar);
 		}
@@ -108,7 +100,7 @@ class RadarCatalog {
 	}
 
 	record Snapshot(String generation, Instant asOf, Map<Long, Job> jobs, List<String> categories,
-			List<String> cities, List<String> degrees, List<Integer> years, List<CalendarEntry> calendar) {
+			List<String> cities, List<String> degrees, List<Integer> years, List<CalendarEntry> calendar, List<String> failed) {
 		private static Snapshot index(Header header, Map<Long, Job> jobs) {
 			List<Posting> rows = jobs.values().stream().map(Job::posting).toList();
 			var counts = rows.stream().flatMap(p -> p.cities().stream())
@@ -119,7 +111,7 @@ class RadarCatalog {
 					rows.stream().map(Posting::category).distinct().sorted().toList(), List.copyOf(cities),
 					rows.stream().map(Posting::degree).filter(Objects::nonNull).distinct().sorted().toList(),
 					rows.stream().map(Posting::graduateYear).filter(Objects::nonNull).distinct().sorted().toList(),
-					header.calendar());
+					header.calendar(), header.failed());
 		}
 	}
 }

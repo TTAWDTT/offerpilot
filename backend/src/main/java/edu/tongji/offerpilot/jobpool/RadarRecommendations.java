@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,7 +41,6 @@ class RadarRecommendations {
 			.comparing((Rank rank) -> rank.posting().firstSeenAt()).reversed()
 			.thenComparing(rank -> rank.posting().publishedAt(), Comparator.nullsLast(Comparator.reverseOrder()))
 			.thenComparing(rank -> rank.posting().id());
-	private final RadarCatalog catalog;
 	private final RadarRefresh refresh;
 	private final StudentProfileRepository profiles;
 	private final ExperienceCardRepository experiences;
@@ -48,10 +48,9 @@ class RadarRecommendations {
 	private final ApplicationService tracker;
 	private final JsonCodec json;
 
-	RadarRecommendations(RadarCatalog catalog, RadarRefresh refresh, StudentProfileRepository profiles,
+	RadarRecommendations(RadarRefresh refresh, StudentProfileRepository profiles,
 			ExperienceCardRepository experiences, JdbcTemplate database, ApplicationService tracker,
 			JsonCodec json) {
-		this.catalog = catalog;
 		this.refresh = refresh;
 		this.profiles = profiles;
 		this.experiences = experiences;
@@ -61,16 +60,18 @@ class RadarRecommendations {
 	}
 
 	@Transactional(readOnly = true)
-	public Page search(Filters filters) {
-		var snapshot = catalog.snapshot();
+	public Page search(boolean direct, Filters filters) {
+		var feed = refresh.feed(direct);
+		var snapshot = feed.snapshot();
 		Profile profile = profile();
 		List<Rank> results = new ArrayList<>();
 		Instant cutoff = Instant.now().minus(48, ChronoUnit.HOURS);
 		LocalDate today = LocalDate.now(CHINA);
+		String[] terms = filters.query().isEmpty() ? new String[0] : filters.query().split("\\s+");
 		for (Job job : snapshot.jobs().values()) {
 			var posting = job.posting();
 			boolean recent = posting.recent() && !posting.lastSeenAt().isBefore(cutoff);
-			if ((recent || filters.includeStale()) && filters.matches(job, today)) {
+			if ((recent || filters.includeStale()) && filters.matches(job, today, terms)) {
 				results.add(profile.rank(job, recent));
 			}
 		}
@@ -82,12 +83,15 @@ class RadarRecommendations {
 				.map(rank -> rank.row(profile, tracked.get(rank.posting().id()))).toList();
 		return new Page(items, results.size(), page, PAGE_SIZE, snapshot.generation(), snapshot.asOf(),
 				snapshot.categories(), snapshot.cities(), snapshot.degrees(), snapshot.years(),
-				refresh.syncing(), refresh.error(), refresh.checkedAt());
+				feed.syncing(), feed.error(), feed.checkedAt());
 	}
 
 	@Transactional
 	public CreateApplicationResponse track(long id) {
-		Job job = catalog.snapshot().jobs().get(id);
+		Job job = refresh.feed(false).snapshot().jobs().get(id);
+		if (job == null) {
+			job = refresh.feed(true).snapshot().jobs().get(id);
+		}
 		if (job == null || expired(job.posting(), LocalDate.now(CHINA))) {
 			throw new ResourceNotFoundException("This posting is no longer available.");
 		}
@@ -104,7 +108,7 @@ class RadarRecommendations {
 
 	List<RadarCatalog.CalendarEntry> calendar() {
 		LocalDate today = LocalDate.now(CHINA);
-		return catalog.snapshot().calendar().stream().filter(e -> !e.end().isBefore(today)).toList();
+		return refresh.feed(false).snapshot().calendar().stream().filter(e -> !e.end().isBefore(today)).toList();
 	}
 
 	private Profile profile() {
@@ -147,17 +151,21 @@ class RadarRecommendations {
 			query = query.strip().toLowerCase(Locale.ROOT);
 		}
 
-		boolean matches(Job job, LocalDate today) {
+		boolean matches(Job job, LocalDate today, String[] terms) {
 			Posting p = job.posting();
-			return !expired(p, today)
-					&& (!sort.equals("deadline") || p.deadline() != null)
-					&& (applicationType == null || applicationType == p.applicationType())
-					&& (category == null || category.equals(p.category()))
-					&& (degree == null || degree.equals(p.degree()))
-					&& (graduateYear == null || graduateYear.equals(p.graduateYear()))
-					&& (!followedOnly || companies.contains(p.organization()))
-					&& (city.isEmpty() || !java.util.Collections.disjoint(city, job.cities()))
-					&& (query.isEmpty() || job.searchText().contains(query));
+			if (expired(p, today) || (sort.equals("deadline") && p.deadline() == null)
+					|| (applicationType != null && applicationType != p.applicationType())
+					|| (category != null && !category.equals(p.category()))
+					|| (degree != null && !degree.equals(p.degree()))
+					|| (graduateYear != null && !graduateYear.equals(p.graduateYear()))
+					|| (followedOnly && !companies.contains(p.organization()))
+					|| (!city.isEmpty() && Collections.disjoint(city, job.cities()))) {
+				return false;
+			}
+			for (String term : terms) {
+				if (!job.searchText().contains(term)) return false;
+			}
+			return true;
 		}
 
 		Comparator<Rank> order() {
@@ -171,7 +179,7 @@ class RadarRecommendations {
 
 	private record Profile(Set<String> skills, Set<String> cities, List<String> roles) {
 		Rank rank(Job job, boolean recent) {
-			boolean cityMatch = !cities.isEmpty() && !java.util.Collections.disjoint(cities, job.cities());
+			boolean cityMatch = !cities.isEmpty() && !Collections.disjoint(cities, job.cities());
 			boolean roleMatch = false;
 			if (!roles.isEmpty()) {
 				String label = (job.posting().title() + " " + job.posting().category()).toLowerCase(Locale.ROOT);
@@ -182,7 +190,8 @@ class RadarRecommendations {
 				if (skills.contains(skill)) matched++;
 			}
 			int possible = 70 + (roles.isEmpty() ? 0 : 20) + (cities.isEmpty() ? 0 : 10);
-			double coverage = job.skills().isEmpty() ? 0 : (double) matched / job.skills().size();
+			// A one-tag JD otherwise outranks detailed, closely matching jobs with a perfect score.
+			double coverage = (double) matched / Math.max(3, job.skills().size());
 			int score = (int) Math.round(100 * (70 * coverage + (roleMatch ? 20 : 0) + (cityMatch ? 10 : 0)) / possible);
 			return new Rank(job, score, cityMatch, recent);
 		}
