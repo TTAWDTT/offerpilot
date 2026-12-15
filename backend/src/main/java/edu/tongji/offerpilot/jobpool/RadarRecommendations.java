@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -137,7 +138,8 @@ class RadarRecommendations {
 				evidence.add(extracted);
 			}
 		}
-		return new Profile(skills, cities, roles, evidence, student.map(p -> p.getFullName()).orElse(""));
+		return new Profile(skills, cities, roles, evidence, student.map(p -> p.getFullName()).orElse(""),
+				student.map(p -> p.getGraduationYear()).orElse(null));
 	}
 
 	private Map<String, Long> tracked() {
@@ -183,13 +185,24 @@ class RadarRecommendations {
 			return switch (sort) {
 				case "deadline" -> Comparator.comparing((Rank r) -> r.posting().deadline()).thenComparing(NEWEST);
 				case "latest" -> NEWEST;
-				default -> Comparator.comparingInt(Rank::score).reversed().thenComparing(NEWEST);
+				default -> Comparator.comparing(Rank::studentFit).reversed()
+						.thenComparing(Comparator.comparingInt(Rank::score).reversed()).thenComparing(NEWEST);
 			};
 		}
 	}
 
 	record Profile(Set<String> skills, Set<String> cities, List<String> roles,
-			List<List<String>> evidence, String name) {
+			List<List<String>> evidence, String name, Integer graduationYear) {
+		private static final Pattern SENIOR = Pattern.compile("高级|资深|总监|首席|\\b(senior|principal|director)\\b",
+				Pattern.CASE_INSENSITIVE);
+
+		// Some upstream campus feeds also contain experienced hires. Keep them searchable.
+		boolean studentFit(Posting posting) {
+			return !SENIOR.matcher(posting.title()).find()
+					&& (graduationYear == null || posting.graduateYear() == null
+							|| graduationYear.equals(posting.graduateYear()));
+		}
+
 		Rank rank(Job job, boolean recent) {
 			boolean cityMatch = !cities.isEmpty() && !Collections.disjoint(cities, job.cities());
 			boolean roleMatch = false;
@@ -205,11 +218,11 @@ class RadarRecommendations {
 			// A one-tag JD otherwise outranks detailed, closely matching jobs with a perfect score.
 			double coverage = (double) matched / Math.max(3, job.skills().size());
 			int score = (int) Math.round(100 * (70 * coverage + (roleMatch ? 20 : 0) + (cityMatch ? 10 : 0)) / possible);
-			return new Rank(job, score, cityMatch, recent);
+			return new Rank(job, score, cityMatch, recent, studentFit(job.posting()));
 		}
 	}
 
-	record Rank(Job job, int score, boolean cityMatched, boolean recent) {
+	record Rank(Job job, int score, boolean cityMatched, boolean recent, boolean studentFit) {
 		Posting posting() { return job.posting(); }
 
 		Row row(Profile profile, Long trackedId) {
