@@ -80,6 +80,14 @@ All personal identifiers and credentials are omitted.
 - **Accepted:** Producer-side isolation through a mocked `JmsTemplate`, keeping controller tests focused on the HTTP contract and row metadata that consumers never mutate; final match reports and interview prep packs continue to be verified by `OfferPilotFlowIntegrationTest` on the merged branch.
 - **Verification (JDK 21):** On the merged branch (`merge-pr4`), full suite ran twice back-to-back: round 1 `Tests run: 85, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`; round 2 `Tests run: 85, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. On `feat/core-api`: `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
 
+### Exchange 9: Record initial stage history on manual application creation
+
+- **Prompt summary:** Manual `POST /api/applications` left `stageHistory` empty, while job-pool tracking (merged in PR #4) records `null -> initialStage`; the board renders from `stageHistory`, so manually created applications were missing their starting point. Record one initial history row in the create transaction, covering default `SAVED` and explicit `APPLIED`, and keep same-stage resubmission from adding rows.
+- **AI proposal:** After `applicationRepository.saveAndFlush(application)`, `ApplicationService.create` persists a `StageHistory` row with `applicationId = saved.id`, `fromStage = null`, and `toStage = saved.stage`, mirroring `JobPoolTrackService.track`, then enqueues `JD_MATCH` as before. No contract or schema changes.
+- **Revision:** Updated `ApplicationControllerTest` to read application detail after creation and assert one history entry (`null -> SAVED` for the default request, `null -> APPLIED` for explicit initial stage). Adjusted stage-update history counts to include the initial row: `SAVED -> APPLIED` produces 2 rows total, the idempotent `APPLIED` resubmission keeps 2, and the `ONLINE_ASSESSMENT` transition plus idempotent repeat stays at 3. Updated `ApplicationJobProducerTest`'s stage-update history assertion to 2 rows.
+- **Accepted:** Initial history is created in the same transaction as the application; job-pool tracking behavior is unchanged; same-stage idempotent PATCH still writes no extra history.
+- **Verification (JDK 21):** On `merge-pr4`: `-Dtest=ApplicationControllerTest,DemoControllerTest,OfferPilotFlowIntegrationTest` -> `Tests run: 23, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. On `feat/core-api`: `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`.
+
 ## Related commit IDs
 
 - Branch base on `main`: `7471953`
@@ -92,3 +100,4 @@ All personal identifiers and credentials are omitted.
 - Seeded match skill consistency fix: `e6615b4`
 - Funnel stage conversion scoping fix: `55b1fa7`
 - Application job test consumer-timing decoupling: `0e84dd0`
+- Initial stage history on application create: `aee00bf`
