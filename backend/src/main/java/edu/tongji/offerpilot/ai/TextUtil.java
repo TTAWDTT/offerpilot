@@ -2,8 +2,17 @@ package edu.tongji.offerpilot.ai;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public final class TextUtil {
+
+	private static final Pattern CONTACT = Pattern.compile(
+			"(?i)https?://\\S+|[\\w.+-]+@[\\w.-]+|(?:\\+?86[- ]?)?1[3-9]\\d[- ]?\\d{4}[- ]?\\d{4}\\b|\\b\\d{17}[0-9Xx]\\b|"
+			+ "(?:姓名|联系人|面试官姓名|微信号?|学号|身份证号?)\\s*[：:]\\s*[^，。；、\\s]+");
+
+	static String redact(String text) {
+		return CONTACT.matcher(text).replaceAll("[已隐藏]");
+	}
 
 	private TextUtil() {
 	}
