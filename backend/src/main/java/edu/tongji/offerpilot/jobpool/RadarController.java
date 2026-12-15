@@ -26,6 +26,7 @@ class RadarController {
 
 	@GetMapping("/jobs")
 	RadarRecommendations.Page jobs(
+			@RequestParam(defaultValue = "false") boolean direct,
 			@RequestParam(defaultValue = "") List<String> city,
 			@RequestParam(defaultValue = "") String query,
 			@RequestParam(required = false) ApplicationType applicationType,
@@ -37,14 +38,14 @@ class RadarController {
 			@RequestParam(defaultValue = "false") boolean followedOnly,
 			@RequestParam(defaultValue = "false") boolean includeStale,
 			@RequestParam(defaultValue = "1") int page) {
-		return recommendations.search(new RadarRecommendations.Filters(city, query, applicationType,
+		return recommendations.search(direct, new RadarRecommendations.Filters(city, query, applicationType,
 				category, degree, graduateYear, sort, companies, followedOnly, includeStale, page));
 	}
 
 	@PostMapping("/sync")
 	@ResponseStatus(HttpStatus.ACCEPTED)
-	Map<String, Boolean> sync() {
-		refresh.request();
+	Map<String, Boolean> sync(@RequestParam(defaultValue = "false") boolean direct) {
+		refresh.feed(direct).request();
 		return Map.of("accepted", true);
 	}
 
