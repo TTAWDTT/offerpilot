@@ -6,7 +6,7 @@
 
 ## Stage summary
 
-Incremental migration and implementation of Member A's backend modules on `feat/core-api`: `experience` (FR-01), `application` (FR-03 creation and FR-04), `analytics` (FR-05), and `demo` (FR-06), each with unit/MockMvc tests and its own commit.
+Incremental migration and implementation of Member A's backend modules on `feat/core-api`: `profile` (FR-08), `experience` (FR-01), `application` (FR-03 creation and FR-04), `analytics` (FR-05), and `demo` (FR-06), each with unit/MockMvc tests and its own commit. A follow-up self-review added the previously missing profile module and fixed two contract defects in the application and demo modules.
 
 ## AI exchanges and team decisions
 
@@ -45,6 +45,25 @@ All personal identifiers and credentials are omitted.
 - **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml -Dtest=DemoControllerTest test` -> `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0`.
 - **Full-suite verification:** `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 26, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS` (4 baseline smoke tests + 7 experience + 9 application + 3 analytics + 3 demo). `npm --prefix frontend run build` -> `tsc --noEmit && vite build` completed successfully with no TypeScript errors.
 
+### Exchange 5: Student profile implementation (FR-08)
+
+- **Prompt summary:** Close the missing FR-08 module by implementing `GET /api/profile` and `PUT /api/profile` under `edu.tongji.offerpilot.profile`, matching the locked OpenAPI schemas and the `student_profiles` V2 table.
+- **AI proposal:** `ProfileService.get()` returns the persisted default-workspace profile or a clean empty shell (empty name, empty lists, `updatedAt` timestamp) without inserting a row. `ProfileService.save()` validates `fullName` (1 to 80 code points), `university`/`major` (max 120), `graduationYear` in `[2020, 2035]`, `selfIntroduction` (max 1500), cities/roles/skills (max 10/10/30 items and 40/60/40 code points), and links (max 5 items and 300 code points); it trims optional text to null, collapses internal whitespace, deduplicates cities/roles/skills case-insensitively while preserving first-seen casing, and upserts the single default-workspace row. `ProfileController` exposes the two endpoints with OpenAPI annotations.
+- **Revision:** The first test attempt asserted that an 80-emoji `fullName` round-trips. H2 `VARCHAR(80)` counts UTF-16 code units, so 80 emoji occupy 160 units and the insert fails even though the contract counts 80 code points. The test was revised to accept 80 ASCII characters and reject 81 emoji at the service boundary, consistent with the documented shared-schema limitation from Exchange 1. A missing request body is reported by the shared handler as `MALFORMED_REQUEST`, so the test asserts that code instead of `BAD_REQUEST`.
+- **Accepted:** Default shell on unsaved GET, full-field upsert, code-point bounds, list normalization/dedup, nullable school fields, empty-string self-introduction default, and `updatedAt` exposure.
+- **Rejected:** Persisting the default shell on GET or restricting lengths to UTF-16 units; both would diverge from FR-08 while the schema files remain locked.
+- **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml -Dtest=ProfileControllerTest test` -> `Tests run: 6, Failures: 0, Errors: 0, Skipped: 0`.
+
+### Exchange 6: Self-review and contract fixes across owned modules
+
+- **Prompt summary:** Re-audit the four delivered modules for FR/PR contract defects, add regression tests, and commit each affected module separately.
+- **Findings and revisions:**
+  1. **Application (FR-04):** `PATCH /api/applications/{id}/stage` checked `version` before the same-stage no-op, so a stale client re-submitting the current stage received HTTP `409` instead of the required idempotent HTTP `200`. Moved the `oldStage == newStage` check ahead of the version guard (no state can be overwritten) and added a stale-version no-op assertion that also verifies no extra history row is written.
+  2. **Demo (FR-03):** The first seeded match report listed `Spring Data JPA` and `Git` as missing although both appear in the selected experience cards, and the other reports listed `Kafka`, `Kubernetes`, `Machine Learning`, and `Statistics` without those requirements appearing in the seeded descriptions. Rewrote the seeded descriptions and matched/missing lists so matched skills come from the selected cards and missing skills never overlap the library. Added demo assertions for both invariants.
+  3. **Experience and analytics:** Re-checked code-point bounds, case-insensitive skill filtering/dedup, list ordering, cumulative reach counting with repeated and skipped stages, zero-safe conversion, and deterministic weak-topic ordering; the existing tests already cover these and no further defects were found.
+- **Rejected:** Capping skipped-stage conversion rates at 100 percent (FR-05 defines reached/previous-stage and only mandates zero-safe values), adding a global exception advice in an owned package for invalid enum query parameters (the list endpoints do not define a 400 body in `openapi.yaml`, and the shared handler is locked), and batching the summary counters by loading all workspace rows (the shared repositories expose no batch methods and the current workspace size is small).
+- **Verification (JDK 21):** `-Dtest=ApplicationControllerTest` -> `Tests run: 9`; `-Dtest=DemoControllerTest` -> `Tests run: 3`; full suite `./backend/mvnw -f backend/pom.xml test` -> `Tests run: 32, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS` (4 smoke + 7 experience + 9 application + 3 analytics + 3 demo + 6 profile). `npm --prefix frontend run build` -> TypeScript check and Vite production build succeeded.
+
 ## Related commit IDs
 
 - Branch base on `main`: `7471953`
@@ -52,3 +71,6 @@ All personal identifiers and credentials are omitted.
 - Application pipeline module: `4d3d4a7`
 - Analytics funnel module: `58d3278`
 - Demo seed and reset module: `6457f36`
+- Student profile module (FR-08): `c55dce6`
+- Idempotent same-stage stale-version fix: `dc7e1d4`
+- Seeded match skill consistency fix: `e6615b4`
