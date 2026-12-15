@@ -28,7 +28,16 @@ All personal identifiers and credentials are omitted.
 - **Accepted:** All endpoints, optimistic-lock 409, idempotent stage no-op, three trigger stages (including `INTERVIEW_1 -> INTERVIEW_2`), notes validation/dedup, and 404/400 handling. `GET /api/applications/{id}/match` and `/interview-prep` remain Member B's endpoints.
 - **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml -Dtest=ApplicationControllerTest test` -> `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`.
 
+### Exchange 3: Analytics funnel implementation (FR-05)
+
+- **Prompt summary:** Port and implement `GET /api/analytics/funnel` with cumulative stage reach counts from `stage_history`, current stage distribution, zero-safe one-decimal stage conversion rates, average latest match score, and weak-topic aggregation.
+- **AI proposal:** `AnalyticsService.funnel()` loads workspace applications, builds a distinct `EnumSet<ApplicationStage>` per application from its current stage and every `fromStage`/`toStage` in `stage_history` (so skipped stages are never fabricated and repeat visits count once per application), then emits all seven stages in enum order. Conversion rate for a stage is `reached(stage) / reached(previous stage) * 100`, with `totalApplications` as the first-stage denominator and `0.0` whenever the denominator is zero; values round to one decimal via `Math.round(value * 10) / 10`. `averageMatchScore` averages the latest match report per application, `0.0` when none exist. `topWeakTopics` merges topics case-insensitively across workspace notes and sorts by count descending then topic ascending.
+- **Revision:** Initial draft incremented reach counts per history row, which double-counted applications revisiting a stage. Replaced with per-application stage sets and added a regression test covering `SAVED -> APPLIED -> SAVED -> APPLIED`.
+- **Accepted:** All seven stages always returned; zero-safe conversions verified on empty workspace and on missing previous stages; case-insensitive weak-topic merging with deterministic tie ordering.
+- **Verification (JDK 21):** `./backend/mvnw -f backend/pom.xml -Dtest=AnalyticsControllerTest test` -> `Tests run: 3, Failures: 0, Errors: 0, Skipped: 0`.
+
 ## Related commit IDs
 
 - Branch base on `main`: `7471953`
 - Experience library module: `34306a4`
+- Application pipeline module: `4d3d4a7`
