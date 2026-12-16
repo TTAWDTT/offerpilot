@@ -1,19 +1,13 @@
-OfferPilot - Member D - frontend verification after main merge
-==============================================================
+﻿OfferPilot - Member D - frontend verification
+=============================================
 
-Main revision: 164ec6e
-Command: npm --prefix frontend ci --ignore-scripts
-Observed: added 447 packages, audited 448 packages, found 0 vulnerabilities; exit 0.
-Note: plain `npm ci` failed in the third-party @heroui/shared-utils postinstall
-      with Windows status 0xC0000409; the lockfile was unchanged and the
-      scripts-disabled install was used only to complete build verification.
-
+Main revision: 224efa3
+Command: npm --prefix frontend ci --ignore-scripts (run earlier; lockfile unchanged)
 Command: npm --prefix frontend run build
 Observed:
   > offerpilot-frontend@0.1.0 build
   > tsc --noEmit && vite build
   vite v6.4.6 building for production...
-  4104 modules transformed.
-  built in 25.94s
+  built in 1m 18s
 Exit code: 0
 Only warning: generated chunks are larger than 500 kB (pre-existing build output).

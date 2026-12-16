@@ -1,24 +1,22 @@
-﻿OfferPilot - Member D - application list baseline after PR #5 merged
-==================================================================
+﻿OfferPilot - Member D - application list baseline (latest main)
+==============================================================
 
-Endpoint revision : main 164ec6e (PR #5 merge 10bcba9; PR #4 merge 164ec6e)
-Baseline commit   : 683764c (test(performance): add application list workload and SQL counter)
-Date              : 2026-12-15
+Main revision     : 224efa3 (PR #5, PR #4 and PR #7 merged)
+Baseline commit   : 4ba3387 (test(performance): add application list workload and SQL counter)
+Date              : 2026-12-16
 JDK               : 21.0.7
 Database          : H2 in-memory, PostgreSQL mode, test profile
 Timing            : MockMvc local request timing, 2 warm-ups, 10 samples
 Command           : ./mvnw -B -Dtest=ApplicationListBenchmarkTest -Dofferpilot.performance.enabled=true test
-Working directory : backend/ (temporary git worktree at 683764c)
+Working directory : backend/ (temporary worktree at 4ba3387)
 
 PERF_LABEL MockMvc local request timing; H2 in-memory; JDK 21; warmups=2; samples=10
-PERF rows=10 filter=all returnedRows=10 sqlStatements=31 warmups=2 samples=10 medianMs=45.300 p95Ms=79.476
-PERF rows=10 filter=stage=INTERVIEW_1 returnedRows=1 sqlStatements=4 warmups=2 samples=10 medianMs=7.900 p95Ms=9.714
-PERF rows=100 filter=all returnedRows=100 sqlStatements=301 warmups=2 samples=10 medianMs=143.036 p95Ms=181.841
-PERF rows=100 filter=stage=INTERVIEW_1 returnedRows=14 sqlStatements=43 warmups=2 samples=10 medianMs=24.242 p95Ms=26.791
-PERF rows=1000 filter=all returnedRows=1000 sqlStatements=3001 warmups=2 samples=10 medianMs=172.378 p95Ms=718.876
-PERF rows=1000 filter=stage=INTERVIEW_1 returnedRows=143 sqlStatements=430 warmups=2 samples=10 medianMs=20.826 p95Ms=27.181
+PERF rows=10 filter=all returnedRows=10 sqlStatements=31 warmups=2 samples=10 medianMs=52.118 p95Ms=62.886
+PERF rows=10 filter=stage=INTERVIEW_1 returnedRows=1 sqlStatements=4 warmups=2 samples=10 medianMs=10.134 p95Ms=11.724
+PERF rows=100 filter=all returnedRows=100 sqlStatements=301 warmups=2 samples=10 medianMs=135.291 p95Ms=175.706
+PERF rows=100 filter=stage=INTERVIEW_1 returnedRows=14 sqlStatements=43 warmups=2 samples=10 medianMs=25.191 p95Ms=37.919
+PERF rows=1000 filter=all returnedRows=1000 sqlStatements=3001 warmups=2 samples=10 medianMs=335.247 p95Ms=916.173
+PERF rows=1000 filter=stage=INTERVIEW_1 returnedRows=143 sqlStatements=430 warmups=2 samples=10 medianMs=49.391 p95Ms=61.896
 
 Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
-
-The equivalent measurement before the main rebase, on PR #5 head 4675254, produced the same SQL counts (31/301/3001 for the full list).

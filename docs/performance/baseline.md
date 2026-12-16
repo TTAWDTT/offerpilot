@@ -3,9 +3,9 @@
 ## Scope and revision
 
 - Endpoint: `GET /api/applications` with optional `stage` query parameter.
-- Baseline main revision: `164ec6e`, after both PR #5 (`10bcba9`, `feat/core-api`) and Member B's PR #4 (`164ec6e`) were merged.
-- D test harness commit: `683764c` (`test(performance): add application list workload and SQL counter`), rebased onto `main`.
-- D branch: `feat/performance`, rebased onto `164ec6e`; no longer stacked on an open PR.
+- Baseline main revision: `224efa3`, after PR #5 (`10bcba9`), Member B's PR #4 (`164ec6e`), and Member C's PR #7 (`224efa3`) were merged.
+- D test harness commit: `4ba3387` (`test(performance): add application list workload and SQL counter`), rebased onto `main`.
+- D branch: `feat/performance`, rebased onto `224efa3`; no longer stacked on an open PR.
 
 The baseline path issues one application query and then, for every application, one latest-match query plus one prep-pack count and one note count. The measurement confirms the hypothesis of `1 + 3N` SQL statements per request:
 
@@ -16,7 +16,7 @@ List<ApplicationRecord> applications = stage == null
 return applications.stream().map(mapper::toSummary).toList();
 ```
 
-An earlier run at PR #5 head `4675254` produced the same SQL counts (31/301/3,001 for the full list). The table below is the refreshed measurement at `683764c` on merged `main`, using the identical fixture and method.
+An earlier run at PR #5 head `4675254` produced the same SQL counts (31/301/3,001 for the full list). The table below is the refreshed measurement at `4ba3387` on merged `main`, using the identical fixture and method.
 
 ## Workload and method
 
@@ -38,7 +38,7 @@ Environment and method:
 - SQL statement count is Hibernate `prepareStatementCount` for a single request.
 - Seed data is committed before the measured request and is not part of the timings.
 
-Command (from `backend/`, run in a temporary worktree at `683764c` for the baseline):
+Command (from `backend/`, run in a temporary worktree at `4ba3387` for the baseline):
 
 ```sh
 ./mvnw -B -Dtest=ApplicationListBenchmarkTest -Dofferpilot.performance.enabled=true test
@@ -50,18 +50,18 @@ The benchmark test is disabled by default through `@EnabledIfSystemProperty`, so
 
 | Applications | Filter | Returned rows | SQL statements | Warm-ups | Samples | Median (ms) | P95 (ms) |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 10 | all | 10 | 31 | 2 | 10 | 45.300 | 79.476 |
-| 10 | `INTERVIEW_1` | 1 | 4 | 2 | 10 | 7.900 | 9.714 |
-| 100 | all | 100 | 301 | 2 | 10 | 143.036 | 181.841 |
-| 100 | `INTERVIEW_1` | 14 | 43 | 2 | 10 | 24.242 | 26.791 |
-| 1,000 | all | 1,000 | 3,001 | 2 | 10 | 172.378 | 718.876 |
-| 1,000 | `INTERVIEW_1` | 143 | 430 | 2 | 10 | 20.826 | 27.181 |
+| 10 | all | 10 | 31 | 2 | 10 | 52.118 | 62.886 |
+| 10 | `INTERVIEW_1` | 1 | 4 | 2 | 10 | 10.134 | 11.724 |
+| 100 | all | 100 | 301 | 2 | 10 | 135.291 | 175.706 |
+| 100 | `INTERVIEW_1` | 14 | 43 | 2 | 10 | 25.191 | 37.919 |
+| 1,000 | all | 1,000 | 3,001 | 2 | 10 | 335.247 | 916.173 |
+| 1,000 | `INTERVIEW_1` | 143 | 430 | 2 | 10 | 49.391 | 61.896 |
 
 ## Observations
 
 1. The full list query count is exactly `1 + 3N`: 31, 301, and 3,001 statements for 10, 100, and 1,000 applications.
 2. A filtered list also uses `1 + 3M`, where `M` is the number of matching rows; the filter reduces work only because fewer applications are loaded, not because the query strategy is bounded.
-3. The 1,000-row full list has a high P95 (718.876 ms) relative to its median (172.378 ms), consistent with many per-row round trips and GC/serialization variance in the local environment.
+3. The 1,000-row full list has a high P95 (916.173 ms) relative to its median (335.247 ms), consistent with many per-row round trips and GC/serialization variance in the local environment.
 4. These are local MockMvc timings and must not be compared with network or production latency. The SQL counts are deterministic and are the primary regression signal.
 
 The exact command output is recorded in `ai4se/evidence/performance/baseline.txt`.

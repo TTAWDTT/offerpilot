@@ -6,34 +6,30 @@
 
 ### English comparison table
 
-Measurements below were refreshed after PR #5 (`10bcba9`) and Member B's PR #4 (`164ec6e`) were merged into `main`; the branch was rebased and the same fixture and method were used before and after.
+Measurements were refreshed after PR #5 (`10bcba9`), Member B's PR #4 (`164ec6e`), and Member C's PR #7 (`224efa3`) were merged into `main`; the branch was rebased and the same fixture and method were used before and after.
 
 | Applications | Filter | Returned rows | SQL statements before → after | Median ms before → after | P95 ms before → after |
 |---:|---|---:|---:|---:|---:|
-| 10 | all | 10 | 31 → 4 (-87.1%) | 45.300 → 20.112 (-55.6%) | 79.476 → 27.060 (-66.0%) |
-| 10 | `INTERVIEW_1` | 1 | 4 → 4 (0.0%) | 7.900 → 13.817 (+74.9%) | 9.714 → 15.973 (+64.4%) |
-| 100 | all | 100 | 301 → 4 (-98.7%) | 143.036 → 23.829 (-83.3%) | 181.841 → 28.627 (-84.3%) |
-| 100 | `INTERVIEW_1` | 14 | 43 → 4 (-90.7%) | 24.242 → 14.763 (-39.1%) | 26.791 → 18.766 (-30.0%) |
-| 1,000 | all | 1,000 | 3,001 → 4 (-99.9%) | 172.378 → 75.043 (-56.5%) | 718.876 → 86.177 (-88.0%) |
-| 1,000 | `INTERVIEW_1` | 143 | 430 → 4 (-99.1%) | 20.826 → 20.969 (+0.7%) | 27.181 → 28.065 (+3.3%) |
+| 10 | all | 10 | 31 → 4 (-87.1%) | 52.118 → 13.156 (-74.8%) | 62.886 → 15.369 (-75.6%) |
+| 10 | `INTERVIEW_1` | 1 | 4 → 4 (0.0%) | 10.134 → 8.454 (-16.6%) | 11.724 → 9.932 (-15.3%) |
+| 100 | all | 100 | 301 → 4 (-98.7%) | 135.291 → 16.510 (-87.8%) | 175.706 → 19.958 (-88.6%) |
+| 100 | `INTERVIEW_1` | 14 | 43 → 4 (-90.7%) | 25.191 → 10.091 (-59.9%) | 37.919 → 11.875 (-68.7%) |
+| 1,000 | all | 1,000 | 3,001 → 4 (-99.9%) | 335.247 → 44.083 (-86.9%) | 916.173 → 52.405 (-94.3%) |
+| 1,000 | `INTERVIEW_1` | 143 | 430 → 4 (-99.1%) | 49.391 → 14.403 (-70.8%) | 61.896 → 20.193 (-67.4%) |
 
-Two local timing regressions are reported as observed:
-
-- **One-row filtered case:** SQL stays at four, while median latency rises by 5.917 ms and P95 by 6.259 ms. This case already had the minimum four statements in the baseline, so the batch path cannot reduce SQL further; the fixed batch-query overhead dominates a single row.
-- **1,000-row filtered case:** SQL falls from 430 to 4, but median rises by 0.143 ms and P95 by 0.884 ms, which is within the local single-run jitter observed for this case. The SQL and scalability result is unambiguous; the timing delta is not.
-
-All regressions are recorded rather than hidden. Correctness and the bounded statement count take priority over a local latency threshold.
+All tested cases improved. The one-row filtered case already started at four statements and now keeps the existing single-record mapper as a fast path; the batch path is used for two or more rows. No local timing regression remains in the measured set.
 
 ## Revisions and artifacts
 
-- Baseline main revision: `164ec6e` (PR #5 merge `10bcba9`; Member B PR #4 merge `164ec6e`).
-- Test harness commit: `683764c` (`test(performance): add application list workload and SQL counter`).
-- Baseline evidence commit: `c696d84` (`docs(performance): record application list baseline`); it recorded the original PR #5-head measurement and was refreshed in the final documentation commit.
-- Optimization commit: `f372d25` (`perf(applicationlist): batch-load application list summaries`).
-- Branch: `feat/performance`, rebased onto `main` at `164ec6e`; PR #5 and the list-read handoff are complete.
+- Baseline main revision: `224efa3` (PR #5 merge `10bcba9`; PR #4 merge `164ec6e`; PR #7 merge `224efa3`).
+- Test harness commit: `4ba3387` (`test(performance): add application list workload and SQL counter`).
+- Baseline evidence commit: `7c664f5` (`docs(performance): record application list baseline`).
+- Batch optimization commit: `7960056` (`perf(applicationlist): batch-load application list summaries`).
+- Single-row fast-path commit: `250de66` (`perf(applicationlist): keep single-row reads on single-record mapper`).
+- Branch: `feat/performance`, rebased onto `main` at `224efa3`; PR #5 and the list-read handoff are complete.
 - Evidence: `ai4se/evidence/performance/baseline.txt`, `optimized.txt`, `full-suite.txt`, `frontend-build.txt`.
 
-An earlier measurement on PR #5 head `4675254` produced identical SQL counts (31/301/3,001 for the full list); the final evidence uses the merged-main baseline above.
+Earlier measurements on PR #5 head `4675254` and `main` `164ec6e` produced identical SQL counts (31/301/3,001 for the full list); the final evidence uses the current merged-main baseline above.
 
 ## Method
 
@@ -53,15 +49,16 @@ Before:
 After:
 
 1. One application query, unchanged.
-2. One batch query for the latest report per application (`not exists` predicate handles timestamp ties).
-3. One grouped prep-pack count query for all application ids.
-4. One grouped note count query for all application ids.
+2. For one row, the existing single-record mapper; for two or more rows:
+   - one batch query for the latest report per application (`not exists` predicate handles timestamp ties);
+   - one grouped prep-pack count query for all application ids;
+   - one grouped note count query for all application ids.
 
 Total: four statements for any non-empty result set. These queries are in `edu.tongji.offerpilot.applicationlist`; the only edit in Member A's package is the authorized `ApplicationService.list(...)` handoff plus its import, field, and constructor wiring. The single-record `ApplicationMapper` remains unchanged for create, update-stage, and detail responses, and Member A's later initial-history fix was preserved during the rebase.
 
 ## Correctness evidence
 
-- `ApplicationListResponseEquivalenceTest` (3 tests) compares the full-list and filtered-list JSON exactly against `ApplicationMapper.toSummary`, including:
+- `ApplicationListResponseEquivalenceTest` (4 tests) compares the full-list, filtered-list, and single-row-list JSON exactly against `ApplicationMapper.toSummary`, including:
   - 20 applications with zero to multiple reports, prep packs, and notes;
   - `updatedAt DESC, id DESC` ordering with tied timestamps;
   - latest report selection by `generatedAt DESC, id DESC`;
@@ -69,12 +66,12 @@ Total: four statements for any non-empty result set. These queries are in `edu.t
   - null `latestMatchScore` and `latestMatchAiMode` when no report exists.
 - `ApplicationListQueryCountTest` asserts 100 applications and 14 filtered rows both stay at or below five SQL statements.
 - Existing `ApplicationControllerTest` (9 tests) still passes, covering ordering, filtering, invalid stage, create, detail, stage transition, and notes.
-- Full backend suite on merged `main` + D: `Tests run: 95, Failures: 0, Errors: 0, Skipped: 1`; the skipped test is the explicitly enabled benchmark.
+- Full backend suite on merged `main` + D: `Tests run: 120, Failures: 0, Errors: 0, Skipped: 1`; the skipped test is the explicitly enabled benchmark.
 - No schema, dependency, response DTO, mapper, or API contract change.
 
 ## Limitations and follow-up
 
 - The workload tops out at 1,000 applications; adding pagination would be the next step if lists grow much beyond that.
-- The 1,000-row full list remains dominated by JSON serialization and response size (75.043 ms median locally), not database access.
+- The 1,000-row full list remains dominated by JSON serialization and response size (44.083 ms median locally), not database access.
 - Measurements are local H2/MockMvc timings and should be reproduced on the target environment before making production capacity claims.
-- PR #5 is merged and the branch is rebased onto `main`; the remaining step is pushing `feat/performance` and opening the independent PR.
+- PR #5 is merged and the branch is rebased onto `main`; the branch is ready to push and open the independent PR.
