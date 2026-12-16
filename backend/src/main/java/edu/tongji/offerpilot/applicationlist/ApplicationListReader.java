@@ -1,5 +1,6 @@
 package edu.tongji.offerpilot.applicationlist;
 
+import edu.tongji.offerpilot.application.ApplicationMapper;
 import edu.tongji.offerpilot.application.ApplicationSummaryResponse;
 import edu.tongji.offerpilot.shared.entity.ApplicationRecord;
 import edu.tongji.offerpilot.shared.entity.MatchReport;
@@ -13,26 +14,33 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Member D read-path optimization for {@code GET /api/applications}.
  *
- * <p>The application rows are already ordered by the caller. This reader
- * performs three bounded batch queries for all applications at once (latest
- * report, prep-pack counts, note counts) and rebuilds the exact same
- * {@link ApplicationSummaryResponse} fields. It does not change ordering,
- * filtering, workspace scope, or the single-record mapper used by writes and
- * detail responses.</p>
+ * <p>The application rows are already ordered by the caller. More than one
+ * application is summarized with three bounded batch queries (latest report,
+ * prep-pack counts, note counts). A single row keeps the existing
+ * single-record mapper, which is faster than the batch path and still uses
+ * four statements including the list query. Ordering, filtering, workspace
+ * scope, and the mapper used by writes and detail responses are unchanged.</p>
  */
 @Service
 public class ApplicationListReader {
 
 	private final ApplicationListQueryRepository queryRepository;
+	private final ApplicationMapper applicationMapper;
 
-	public ApplicationListReader(ApplicationListQueryRepository queryRepository) {
+	public ApplicationListReader(
+			ApplicationListQueryRepository queryRepository,
+			ApplicationMapper applicationMapper) {
 		this.queryRepository = queryRepository;
+		this.applicationMapper = applicationMapper;
 	}
 
 	@Transactional(readOnly = true)
 	public List<ApplicationSummaryResponse> summarize(List<ApplicationRecord> applications) {
 		if (applications.isEmpty()) {
 			return List.of();
+		}
+		if (applications.size() == 1) {
+			return List.of(applicationMapper.toSummary(applications.get(0)));
 		}
 
 		List<Long> applicationIds = applications.stream()

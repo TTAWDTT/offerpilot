@@ -93,6 +93,18 @@ class ApplicationListResponseEquivalenceTest {
 	}
 
 	@Test
+	void singleRowFilteredListMatchesSingleRecordMapper() throws Exception {
+		fixture.seed(4);
+
+		List<ApplicationRecord> expectedRows =
+				applicationRepository.findByWorkspaceIdAndStageOrderByUpdatedAtDescIdDesc(
+						WORKSPACE, ApplicationListFixture.FILTER_STAGE);
+
+		assertThat(expectedRows).hasSize(1);
+		assertListResponse(ApplicationListFixture.FILTER_STAGE, expectedRows);
+	}
+
+	@Test
 	void summaryUsesLatestReportAndExactChildCounts() throws Exception {
 		ApplicationListFixture.SeedResult seed = fixture.seed(20);
 		JsonNode body = listJson(null);
