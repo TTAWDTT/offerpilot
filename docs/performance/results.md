@@ -74,4 +74,4 @@ Total: four statements for any non-empty result set. These queries are in `edu.t
 - The workload tops out at 1,000 applications; adding pagination would be the next step if lists grow much beyond that.
 - The 1,000-row full list remains dominated by JSON serialization and response size (44.083 ms median locally), not database access.
 - Measurements are local H2/MockMvc timings and should be reproduced on the target environment before making production capacity claims.
-- PR #5 is merged and the branch is rebased onto `main`; the branch is ready to push and open the independent PR.
+- PR #5 is merged, the branch is rebased onto `main`, and the independent PR is open at https://github.com/TTAWDTT/offerpilot/pull/8.

@@ -159,5 +159,5 @@ The final documentation/evidence commit is intentionally separate from the produ
 - PR #5 is merged; A's list read path and later fixes are on `main`.
 - `feat/performance` is rebased onto `224efa3`; the diff against `main` contains only D-owned paths plus the authorized `ApplicationService.list(...)` handoff lines.
 - Full backend suite is green (120 tests, 1 opt-in skip); frontend build is green; hygiene scan is clean.
-- Remaining step: push `feat/performance` and open the independent PR with the comparison table in `docs/performance/results.md`.
+- The independent PR is open at https://github.com/TTAWDTT/offerpilot/pull/8 with the comparison table in `docs/performance/results.md`.
 - No timing threshold is enforced in normal CI.
