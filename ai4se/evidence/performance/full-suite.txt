@@ -1,0 +1,13 @@
+﻿OfferPilot - Member D - full backend test suite
+
+Command           : ./mvnw -B test
+Working directory : backend/
+Main revision     : 224efa3 (PR #5, PR #4 and PR #7 merged)
+D production      : 250de66
+
+
+[WARNING] Tests run: 1, Failures: 0, Errors: 0, Skipped: 1, Time elapsed: 0 s -- in edu.tongji.offerpilot.applicationlist.ApplicationListBenchmarkTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.933 s -- in edu.tongji.offerpilot.applicationlist.ApplicationListQueryCountTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.682 s -- in edu.tongji.offerpilot.applicationlist.ApplicationListResponseEquivalenceTest
+[WARNING] Tests run: 120, Failures: 0, Errors: 0, Skipped: 1
+[INFO] BUILD SUCCESS

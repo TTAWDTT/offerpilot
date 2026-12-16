@@ -1,0 +1,26 @@
+﻿OfferPilot - Member D - application list optimization (latest main)
+==================================================================
+
+Main revision     : 224efa3 (PR #5, PR #4 and PR #7 merged)
+Test harness      : 4ba3387 (test(performance): add application list workload and SQL counter)
+Optimization      : 7960056 (perf(applicationlist): batch-load application list summaries)
+Single-row fast   : 250de66 (perf(applicationlist): keep single-row reads on single-record mapper)
+Date              : 2026-12-16
+JDK               : 21.0.7
+Database          : H2 in-memory, PostgreSQL mode, test profile
+Timing            : MockMvc local request timing, 2 warm-ups, 10 samples
+Command           : ./mvnw -B -Dtest=ApplicationListBenchmarkTest -Dofferpilot.performance.enabled=true test
+Working directory : backend/
+
+PERF_LABEL MockMvc local request timing; H2 in-memory; JDK 21; warmups=2; samples=10
+PERF rows=10 filter=all returnedRows=10 sqlStatements=4 warmups=2 samples=10 medianMs=13.156 p95Ms=15.369
+PERF rows=10 filter=stage=INTERVIEW_1 returnedRows=1 sqlStatements=4 warmups=2 samples=10 medianMs=8.454 p95Ms=9.932
+PERF rows=100 filter=all returnedRows=100 sqlStatements=4 warmups=2 samples=10 medianMs=16.510 p95Ms=19.958
+PERF rows=100 filter=stage=INTERVIEW_1 returnedRows=14 sqlStatements=4 warmups=2 samples=10 medianMs=10.091 p95Ms=11.875
+PERF rows=1000 filter=all returnedRows=1000 sqlStatements=4 warmups=2 samples=10 medianMs=44.083 p95Ms=52.405
+PERF rows=1000 filter=stage=INTERVIEW_1 returnedRows=143 sqlStatements=4 warmups=2 samples=10 medianMs=14.403 p95Ms=20.193
+
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+
+All tested sizes and filters use four SQL statements. The one-row filter uses the existing single-record mapper and is faster than the baseline.
